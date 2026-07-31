@@ -63,7 +63,9 @@ class TaskEvent(Base):
     reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
     # ── Arbitrary structured payload ──────────────────────────────────────────
-    metadata: Mapped[Optional[dict]] = mapped_column(JSONB, nullable=True)
+    event_metadata: Mapped[Optional[dict]] = mapped_column(
+        "metadata", JSONB, nullable=True
+    )
 
     # ── Tracing ───────────────────────────────────────────────────────────────
     correlation_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)

@@ -17,6 +17,11 @@ logger = get_logger(__name__)
 
 
 def create_celery_app() -> Celery:
+    if not settings.task_queue_enabled:
+        raise RuntimeError(
+            "Celery is not configured. Set CELERY_BROKER_URL and "
+            "CELERY_RESULT_BACKEND before scheduling background tasks."
+        )
     app = Celery(
         "agentos",
         broker=settings.CELERY_BROKER_URL,
@@ -73,7 +78,9 @@ def create_celery_app() -> Celery:
     return app
 
 
-celery_app: Celery = create_celery_app()
+celery_app: Celery | None = (
+    create_celery_app() if settings.task_queue_enabled else None
+)
 
 
 @worker_ready.connect

@@ -62,20 +62,21 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         logger.critical("Database is not reachable; aborting startup.")
         raise RuntimeError("Database health check failed at startup.")
 
-    if not await check_redis_health():
+    if settings.redis_enabled and not await check_redis_health():
         logger.critical("Redis is not reachable; aborting startup.")
         raise RuntimeError("Redis health check failed at startup.")
 
     # Ensure S3 buckets exist
-    for bucket in (
-        settings.MINIO_ARTIFACTS_BUCKET,
-        settings.MINIO_PLANS_BUCKET,
-        settings.MINIO_INPUTS_BUCKET,
-    ):
-        try:
-            await ensure_bucket(bucket)
-        except Exception as exc:
-            logger.warning("Could not ensure S3 bucket", bucket=bucket, error=str(exc))
+    if settings.object_storage_enabled:
+        for bucket in (
+            settings.MINIO_ARTIFACTS_BUCKET,
+            settings.MINIO_PLANS_BUCKET,
+            settings.MINIO_INPUTS_BUCKET,
+        ):
+            try:
+                await ensure_bucket(bucket)
+            except Exception as exc:
+                logger.warning("Could not ensure S3 bucket", bucket=bucket, error=str(exc))
 
     # Create sandbox working directory
     import os

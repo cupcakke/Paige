@@ -43,3 +43,7 @@ outputType = "webview"
 
 [userenv.shared]
 DATABASE_URL_SYNC = "postgresql://postgres:password@helium/heliumdb?sslmode=disable"
+
+[[ports]]
+localPort = 5000
+externalPort = 80

@@ -192,7 +192,7 @@ class OrchestratorService:
                     from_status=SubtaskStatus.PENDING.value,
                     to_status=SubtaskStatus.QUEUED.value,
                     reason=f"Dispatched to {queue} queue",
-                    metadata={"celery_task_id": celery_result.id, "queue": queue},
+                    event_metadata={"celery_task_id": celery_result.id, "queue": queue},
                     correlation_id=subtask.correlation_id,
                     occurred_at=now_utc(),
                 )

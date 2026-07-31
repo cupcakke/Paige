@@ -267,7 +267,7 @@ async def get_task_events(
             "to_status": e.to_status,
             "reason": e.reason,
             "occurred_at": e.occurred_at.isoformat(),
-            "metadata": e.metadata,
+            "metadata": e.event_metadata,
         }
         for e in events
     ]

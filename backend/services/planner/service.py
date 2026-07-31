@@ -311,7 +311,7 @@ class PlannerService:
                 event_type="PLAN_CREATED",
                 actor_type="system",
                 actor_id="planner",
-                metadata={
+                event_metadata={
                     "total_subtasks": len(selected.subtasks),
                     "parallel_groups": len(parallel_groups),
                     "critical_path_length": cp_len,

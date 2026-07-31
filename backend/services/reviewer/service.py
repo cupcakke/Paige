@@ -151,7 +151,7 @@ class ReviewerService:
                     from_status=TaskStatus.REVIEWING.value,
                     to_status=TaskStatus.COMPLETED.value,
                     reason="Independent review passed",
-                    metadata={
+                    event_metadata={
                         "confidence": review.confidence,
                         "review_summary": review.review_summary[:200],
                     },
@@ -187,7 +187,7 @@ class ReviewerService:
                         from_status=TaskStatus.REVIEWING.value,
                         to_status=TaskStatus.FAILED.value,
                         reason="Review failed and repair budget exhausted",
-                        metadata={"review_summary": review.review_summary[:200]},
+                        event_metadata={"review_summary": review.review_summary[:200]},
                         correlation_id=task.correlation_id,
                         occurred_at=now_utc(),
                     )
@@ -210,7 +210,7 @@ class ReviewerService:
                         from_status=TaskStatus.REVIEWING.value,
                         to_status=TaskStatus.REPAIRING.value,
                         reason=f"Review failed: {', '.join(review.missing_requirements[:3])}",
-                        metadata={
+                        event_metadata={
                             "corrective_subtasks": len(review.corrective_subtasks),
                             "missing_requirements": review.missing_requirements[:5],
                         },

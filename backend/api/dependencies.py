@@ -108,6 +108,8 @@ async def require_rate_limit(
     current_user: User = Depends(get_current_user),
 ) -> None:
     """Apply per-user per-minute request rate limit."""
+    if not settings.redis_enabled:
+        return
     count = await increment_rate_counter(
         key=f"user:{current_user.id}:api_rpm",
         window_seconds=60,

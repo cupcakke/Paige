@@ -39,6 +39,11 @@ _s3_config = Config(
 @asynccontextmanager
 async def _s3_client() -> AsyncGenerator:
     """Yield a short-lived S3 async client."""
+    if not settings.object_storage_enabled:
+        raise RuntimeError(
+            "Object storage is not configured. Set S3_ENDPOINT_URL, "
+            "S3_ACCESS_KEY_ID, and S3_SECRET_ACCESS_KEY before using file storage."
+        )
     async with _session.client(
         "s3",
         endpoint_url=settings.S3_ENDPOINT_URL,
@@ -68,6 +73,8 @@ async def ensure_bucket(bucket: str) -> None:
 
 async def check_storage_health() -> bool:
     """Return True if the object store is reachable."""
+    if not settings.object_storage_enabled:
+        return True
     try:
         async with _s3_client() as s3:
             await s3.list_buckets()

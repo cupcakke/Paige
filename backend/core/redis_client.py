@@ -29,6 +29,11 @@ _client: Optional[Redis] = None
 
 
 def _build_pool() -> aioredis.ConnectionPool:
+    if not settings.redis_enabled:
+        raise RuntimeError(
+            "Redis is not configured. Set REDIS_URL to enable distributed "
+            "rate limiting, task queues, and real-time event delivery."
+        )
     return aioredis.ConnectionPool.from_url(
         settings.REDIS_URL,
         max_connections=settings.REDIS_MAX_CONNECTIONS,
@@ -60,6 +65,8 @@ async def close_redis() -> None:
 
 async def check_redis_health() -> bool:
     """Return True if the Redis server is reachable."""
+    if not settings.redis_enabled:
+        return True
     try:
         client = get_redis()
         await client.ping()

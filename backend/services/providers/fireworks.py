@@ -76,6 +76,15 @@ class FireworksProvider(BaseProvider):
         self._client: Optional[httpx.AsyncClient] = None
 
     def _get_client(self) -> httpx.AsyncClient:
+        if not settings.FIREWORKS_API_KEY:
+            raise ProviderError(
+                message=(
+                    "AI inference is not configured. Add FIREWORKS_API_KEY "
+                    "before submitting tasks that require model execution."
+                ),
+                provider=self.provider_name,
+                retryable=False,
+            )
         if self._client is None or self._client.is_closed:
             self._client = httpx.AsyncClient(
                 base_url=self._base_url,

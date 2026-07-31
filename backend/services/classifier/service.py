@@ -244,7 +244,7 @@ class ClassifierService:
                 actor_type="system",
                 actor_id="classifier",
                 reason=f"Category={result.task_category}, tier={result.execution_tier}, risk={result.risk_level}",
-                metadata={
+                event_metadata={
                     "task_category": result.task_category,
                     "confidence_score": result.confidence_score,
                     "risk_level": result.risk_level,

@@ -193,7 +193,7 @@ class CodeExecutionWorker(BaseWorker):
                     bucket=settings.MINIO_ARTIFACTS_BUCKET,
                     key=out_key,
                     data=file_bytes,
-                    metadata={"subtask_id": str(worker_input.subtask_id), "sha256": sha256},
+                    event_metadata={"subtask_id": str(worker_input.subtask_id), "sha256": sha256},
                 )
                 output_file_keys.append(out_key)
 

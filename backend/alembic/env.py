@@ -30,7 +30,7 @@ import models.user  # noqa: F401
 config = context.config
 
 # Override the sqlalchemy.url from settings (ignores ini value)
-config.set_main_option("sqlalchemy.url", settings.DATABASE_URL_SYNC)
+config.set_main_option("sqlalchemy.url", settings.sync_database_url)
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)

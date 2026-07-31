@@ -167,7 +167,7 @@ class IntakeService:
             key=key,
             data=data,
             content_type=detected_type,
-            metadata={
+            event_metadata={
                 "task_id": task_id,
                 "original_filename": file.filename or "",
                 "sha256": sha256,
@@ -284,7 +284,7 @@ class IntakeService:
             from_status=None,
             to_status=TaskStatus.CREATED.value,
             reason="Task accepted by intake service",
-            metadata={
+            event_metadata={
                 "title": request.title,
                 "workspace_id": str(request.workspace_id),
                 "file_count": len(uploaded_files) if uploaded_files else 0,

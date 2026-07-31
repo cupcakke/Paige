@@ -38,15 +38,18 @@ def _make_engine() -> AsyncEngine:
         kwargs["pool_timeout"] = settings.DATABASE_POOL_TIMEOUT
         kwargs["pool_recycle"] = settings.DATABASE_POOL_RECYCLE
 
-    engine = create_async_engine(settings.DATABASE_URL, **kwargs)
+    engine = create_async_engine(settings.async_database_url, **kwargs)
 
     @event.listens_for(engine.sync_engine, "connect")
     def _set_postgres_pragmas(dbapi_conn, _connection_record):
         """Apply session-level PG settings for every new connection."""
-        with dbapi_conn.cursor() as cur:
-            cur.execute("SET timezone = 'UTC'")
-            cur.execute("SET statement_timeout = '60s'")
-            cur.execute("SET lock_timeout = '10s'")
+        cursor = dbapi_conn.cursor()
+        try:
+            cursor.execute("SET timezone = 'UTC'")
+            cursor.execute("SET statement_timeout = '60s'")
+            cursor.execute("SET lock_timeout = '10s'")
+        finally:
+            cursor.close()
 
     return engine
 

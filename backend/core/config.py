@@ -9,6 +9,8 @@ through the environment.
 from __future__ import annotations
 
 import os
+import secrets
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from functools import lru_cache
 from typing import List, Optional
 
@@ -28,7 +30,10 @@ class AppSettings(BaseSettings):
     APP_NAME: str = "AgentOS"
     APP_ENV: str = "development"
     APP_DEBUG: bool = False
-    APP_SECRET_KEY: str = Field(..., min_length=32)
+    APP_SECRET_KEY: str = Field(
+        default_factory=lambda: secrets.token_urlsafe(48),
+        min_length=32,
+    )
     APP_HOST: str = "0.0.0.0"
     APP_PORT: int = 8000
     APP_WORKERS: int = 4
@@ -40,35 +45,38 @@ class AppSettings(BaseSettings):
         return [o.strip() for o in self.APP_CORS_ORIGINS.split(",") if o.strip()]
 
     # ── Authentication ────────────────────────────────────────────────────────
-    JWT_SECRET_KEY: str = Field(..., min_length=32)
+    JWT_SECRET_KEY: str = Field(
+        default_factory=lambda: secrets.token_urlsafe(48),
+        min_length=32,
+    )
     JWT_ALGORITHM: str = "HS256"
     JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
     JWT_REFRESH_TOKEN_EXPIRE_DAYS: int = 30
 
     # ── PostgreSQL ────────────────────────────────────────────────────────────
     DATABASE_URL: str = Field(...)
-    DATABASE_URL_SYNC: str = Field(...)
+    DATABASE_URL_SYNC: Optional[str] = None
     DATABASE_POOL_SIZE: int = 20
     DATABASE_MAX_OVERFLOW: int = 40
     DATABASE_POOL_TIMEOUT: int = 30
     DATABASE_POOL_RECYCLE: int = 1800
 
     # ── Redis ─────────────────────────────────────────────────────────────────
-    REDIS_URL: str = Field(...)
+    REDIS_URL: Optional[str] = None
     REDIS_MAX_CONNECTIONS: int = 50
 
     # ── Celery ────────────────────────────────────────────────────────────────
-    CELERY_BROKER_URL: str = Field(...)
-    CELERY_RESULT_BACKEND: str = Field(...)
+    CELERY_BROKER_URL: Optional[str] = None
+    CELERY_RESULT_BACKEND: Optional[str] = None
     CELERY_TASK_SOFT_TIME_LIMIT: int = 3600
     CELERY_TASK_TIME_LIMIT: int = 7200
     CELERY_WORKER_MAX_TASKS_PER_CHILD: int = 100
     CELERY_WORKER_PREFETCH_MULTIPLIER: int = 1
 
     # ── S3 / MinIO ────────────────────────────────────────────────────────────
-    S3_ENDPOINT_URL: str = Field(...)
-    S3_ACCESS_KEY_ID: str = Field(...)
-    S3_SECRET_ACCESS_KEY: str = Field(...)
+    S3_ENDPOINT_URL: Optional[str] = None
+    S3_ACCESS_KEY_ID: Optional[str] = None
+    S3_SECRET_ACCESS_KEY: Optional[str] = None
     S3_REGION: str = "us-east-1"
     S3_USE_SSL: bool = False
     MINIO_ARTIFACTS_BUCKET: str = "agentos-artifacts"
@@ -78,7 +86,7 @@ class AppSettings(BaseSettings):
     MAX_UPLOAD_SIZE_BYTES: int = 100 * 1024 * 1024  # 100 MB
 
     # ── Fireworks AI ──────────────────────────────────────────────────────────
-    FIREWORKS_API_KEY: str = Field(...)
+    FIREWORKS_API_KEY: Optional[str] = None
     FIREWORKS_API_BASE_URL: str = "https://api.fireworks.ai/inference/v1"
     FIREWORKS_DEFAULT_MODEL: str = "accounts/fireworks/models/glm-5p2"
     FIREWORKS_MAX_TOKENS: int = 16384
@@ -157,6 +165,63 @@ class AppSettings(BaseSettings):
     @property
     def is_test(self) -> bool:
         return self.APP_ENV == "test"
+
+    @property
+    def redis_enabled(self) -> bool:
+        return bool(self.REDIS_URL)
+
+    @property
+    def task_queue_enabled(self) -> bool:
+        return bool(self.CELERY_BROKER_URL and self.CELERY_RESULT_BACKEND)
+
+    @property
+    def object_storage_enabled(self) -> bool:
+        return bool(
+            self.S3_ENDPOINT_URL
+            and self.S3_ACCESS_KEY_ID
+            and self.S3_SECRET_ACCESS_KEY
+        )
+
+    @property
+    def ai_provider_enabled(self) -> bool:
+        return bool(self.FIREWORKS_API_KEY)
+
+    @property
+    def sync_database_url(self) -> str:
+        if self.DATABASE_URL_SYNC:
+            return self.DATABASE_URL_SYNC
+        return (
+            self.DATABASE_URL
+            .replace("postgresql+asyncpg://", "postgresql://", 1)
+            .replace("postgres://", "postgresql://", 1)
+        )
+
+    @property
+    def async_database_url(self) -> str:
+        database_url = self.DATABASE_URL
+        if database_url.startswith("postgresql://"):
+            database_url = database_url.replace(
+                "postgresql://", "postgresql+asyncpg://", 1
+            )
+        elif database_url.startswith("postgres://"):
+            database_url = database_url.replace(
+                "postgres://", "postgresql+asyncpg://", 1
+            )
+        parsed = urlsplit(database_url)
+        asyncpg_query = [
+            (key, value)
+            for key, value in parse_qsl(parsed.query, keep_blank_values=True)
+            if key != "sslmode"
+        ]
+        return urlunsplit(
+            (
+                parsed.scheme,
+                parsed.netloc,
+                parsed.path,
+                urlencode(asyncpg_query),
+                parsed.fragment,
+            )
+        )
 
 
 @lru_cache(maxsize=1)

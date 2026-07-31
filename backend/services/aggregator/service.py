@@ -168,7 +168,7 @@ class AggregatorService:
                 from_status=TaskStatus.AGGREGATING.value,
                 to_status=TaskStatus.REVIEWING.value,
                 reason="Aggregation complete; sending for review",
-                metadata={
+                event_metadata={
                     "completed_subtasks": len(completed_subtasks),
                     "artifacts": synthesis_result.output_keys,
                 },

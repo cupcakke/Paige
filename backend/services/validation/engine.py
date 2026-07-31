@@ -173,7 +173,7 @@ class ValidationEngine:
                 event_type="VALIDATION_PASSED" if overall_passed else "VALIDATION_FAILED",
                 actor_type="system",
                 actor_id="validation_engine",
-                metadata={
+                event_metadata={
                     "checks": len(checks),
                     "failing": failing,
                     "overall_passed": overall_passed,
