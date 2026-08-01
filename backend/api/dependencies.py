@@ -21,11 +21,41 @@ from core.config import settings
 from core.database import get_db
 from core.logging_config import get_logger, set_correlation_id
 from core.redis_client import increment_rate_counter
-from models.user import User
+from models.user import User, Workspace, WorkspaceMember
 
 logger = get_logger(__name__)
 
 _bearer = HTTPBearer(auto_error=False)
+
+
+async def get_anonymous_user(db: AsyncSession) -> User:
+    """Return the persistent local user used by the unauthenticated web client."""
+    anonymous_email = "anonymous@agentos.local"
+    result = await db.execute(select(User).where(User.email == anonymous_email))
+    user = result.scalar_one_or_none()
+    if user is not None:
+        return user
+
+    user = User(
+        id=uuid.uuid4(),
+        email=anonymous_email,
+        hashed_password="unusable-anonymous-login",
+        display_name="Anonymous Agent User",
+        is_active=True,
+        is_superuser=False,
+    )
+    db.add(user)
+    workspace = Workspace(
+        id=uuid.uuid4(),
+        name="Anonymous Agent Workspace",
+        slug="anonymous-agent-workspace",
+        owner_id=user.id,
+        is_active=True,
+    )
+    db.add(workspace)
+    db.add(WorkspaceMember(workspace_id=workspace.id, user_id=user.id, role="owner"))
+    await db.flush()
+    return user
 
 
 # ── Database session ──────────────────────────────────────────────────────────
@@ -54,6 +84,8 @@ async def get_current_user(
     )
 
     if credentials is None:
+        if settings.ALLOW_ANONYMOUS_ACCESS:
+            return await get_anonymous_user(db)
         raise credentials_exception
 
     token = credentials.credentials

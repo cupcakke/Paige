@@ -39,6 +39,7 @@ class AppSettings(BaseSettings):
     APP_WORKERS: int = 4
     APP_LOG_LEVEL: str = "info"
     APP_CORS_ORIGINS: str = "http://localhost:3000"
+    ALLOW_ANONYMOUS_ACCESS: bool = True
 
     @property
     def cors_origins_list(self) -> List[str]:

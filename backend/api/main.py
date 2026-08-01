@@ -16,7 +16,8 @@ from typing import AsyncGenerator
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response as FastAPIResponse
+from fastapi.staticfiles import StaticFiles
 from prometheus_client import Counter, Histogram, generate_latest, CONTENT_TYPE_LATEST
 
 from api.routers import artifacts, capabilities, health, tasks, users, websocket
@@ -203,6 +204,19 @@ def create_app() -> FastAPI:
     app.include_router(websocket.router)
 
     frontend_path = Path(__file__).resolve().parents[2] / "index.html"
+    static_path = frontend_path.parent / "static"
+    if static_path.is_dir():
+        app.mount("/static", StaticFiles(directory=static_path), name="static")
+
+    @app.get("/sw.js", include_in_schema=False)
+    async def service_worker() -> FastAPIResponse:
+        """Disable stale client-side caches when no service worker is bundled."""
+        return FastAPIResponse(
+            content="self.addEventListener('install', event => self.skipWaiting());"
+            "self.addEventListener('activate', event => self.registration.unregister());",
+            media_type="application/javascript",
+            headers={"Cache-Control": "no-store"},
+        )
 
     @app.get("/", include_in_schema=False)
     async def frontend() -> FileResponse:

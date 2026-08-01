@@ -12,14 +12,14 @@ from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPExcepti
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.dependencies import get_current_user, get_session, require_rate_limit
+from api.dependencies import get_current_user, get_anonymous_user, get_session, require_rate_limit
 from core.config import settings
 from core.logging_config import get_logger
 from core.state_machine import TaskStatus, now_utc, validate_task_transition
 from models.event import TaskEvent
 from models.subtask import Subtask
 from models.task import Task
-from models.user import User
+from models.user import User, Workspace
 from schemas.intake import IntakeRequest, IntakeResponse
 from schemas.task import (
     SubtaskSummary,
@@ -41,7 +41,7 @@ router = APIRouter(prefix="/tasks", tags=["tasks"])
 async def create_task(
     background_tasks: BackgroundTasks,
     title: str = Form(..., max_length=500),
-    workspace_id: uuid.UUID = Form(...),
+    workspace_id: Optional[uuid.UUID] = Form(None),
     description: Optional[str] = Form(None, max_length=10_000),
     preferred_output_formats: Optional[str] = Form(None),
     max_cost_usd: Optional[float] = Form(None),
@@ -72,6 +72,13 @@ async def create_task(
             ctx = json.loads(context)
         except (json.JSONDecodeError, ValueError):
             ctx = {"raw": context}
+
+    if workspace_id is None:
+        anonymous_user = await get_anonymous_user(db)
+        workspace_result = await db.execute(
+            select(Workspace.id).where(Workspace.owner_id == anonymous_user.id)
+        )
+        workspace_id = workspace_result.scalar_one()
 
     intake_req = IntakeRequest(
         title=title,

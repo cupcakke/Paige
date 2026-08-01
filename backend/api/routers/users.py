@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.dependencies import (
     create_access_token,
     create_refresh_token,
+    get_anonymous_user,
     get_current_user,
     get_session,
 )
@@ -191,6 +192,22 @@ async def list_workspaces(
         WorkspaceResponse.model_validate(workspace)
         for workspace in result.scalars().unique().all()
     ]
+
+
+@router.get("/anonymous-workspace", response_model=WorkspaceResponse)
+async def anonymous_workspace(
+    db: AsyncSession = Depends(get_session),
+) -> WorkspaceResponse:
+    """Return the persistent local workspace used by the anonymous web client."""
+    user = await get_anonymous_user(db)
+    result = await db.execute(
+        select(Workspace).where(
+            Workspace.owner_id == user.id,
+            Workspace.is_active.is_(True),
+        )
+    )
+    workspace = result.scalar_one()
+    return WorkspaceResponse.model_validate(workspace)
 
 
 @router.post("/workspaces", response_model=WorkspaceResponse, status_code=status.HTTP_201_CREATED)

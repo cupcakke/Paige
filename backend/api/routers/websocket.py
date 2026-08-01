@@ -47,7 +47,7 @@ async def _authenticate_ws(token: str) -> Optional[uuid.UUID]:
 async def task_progress_ws(
     websocket: WebSocket,
     task_id: uuid.UUID,
-    token: str = Query(..., description="JWT access token"),
+    token: Optional[str] = Query(None, description="JWT access token"),
 ) -> None:
     """
     WebSocket endpoint for real-time task progress.
@@ -57,17 +57,21 @@ async def task_progress_ws(
 
     Events contain an event type and the relevant task progress payload.
     """
-    # Authenticate
-    user_id = await _authenticate_ws(token)
-    if user_id is None:
-        await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
-        return
+    user_id = await _authenticate_ws(token) if token else None
 
     # Verify task ownership
     async with AsyncSessionLocal() as db:
         result = await db.execute(select(Task).where(Task.id == task_id))
         task: Optional[Task] = result.scalar_one_or_none()
-        if task is None or (task.user_id != user_id):
+        if task is None:
+            await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+            return
+        if user_id is None and settings.ALLOW_ANONYMOUS_ACCESS:
+            from api.dependencies import get_anonymous_user
+
+            anonymous_user = await get_anonymous_user(db)
+            user_id = anonymous_user.id
+        if task.user_id != user_id:
             # Check superuser
             user_result = await db.execute(
                 select(User).where(User.id == user_id, User.is_superuser.is_(True))
