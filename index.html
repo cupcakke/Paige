@@ -4598,71 +4598,6 @@
           navigator.clearAppBadge().catch(function () {});
         }
       }
-      function setupBiometricAuth() {
-        if (!window.PublicKeyCredential) return Promise.resolve(false);
-        return PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
-      }
-      function registerPasskey(username, serverChallenge, serverUserId) {
-        if (!window.PublicKeyCredential) return Promise.reject(new Error("WebAuthn not supported"));
-        function base64ToBuffer(b64) {
-          var padding = "=".repeat((4 - (b64.length % 4)) % 4);
-          var base64 = (b64 + padding).replace(/-/g, "+").replace(/_/g, "/");
-          var raw = atob(base64);
-          var buf = new Uint8Array(raw.length);
-          for (var i = 0; i < raw.length; i++) buf[i] = raw.charCodeAt(i);
-          return buf;
-        }
-        return navigator.credentials.create({
-          publicKey: {
-            challenge: base64ToBuffer(serverChallenge),
-            rp: {
-              name: document.title || "Chat App",
-              id: location.hostname
-            },
-            user: {
-              id: base64ToBuffer(serverUserId),
-              name: username,
-              displayName: username
-            },
-            pubKeyCredParams: [{
-              type: "public-key",
-              alg: -7
-            }, {
-              type: "public-key",
-              alg: -8
-            }, {
-              type: "public-key",
-              alg: -257
-            }],
-            authenticatorSelection: {
-              authenticatorAttachment: "platform",
-              userVerification: "required",
-              residentKey: "preferred"
-            },
-            timeout: 60000,
-            attestation: "none"
-          }
-        });
-      }
-      function loginWithPasskey(serverChallenge) {
-        if (!window.PublicKeyCredential) return Promise.reject(new Error("WebAuthn not supported"));
-        function base64ToBuffer(b64) {
-          var padding = "=".repeat((4 - (b64.length % 4)) % 4);
-          var base64 = (b64 + padding).replace(/-/g, "+").replace(/_/g, "/");
-          var raw = atob(base64);
-          var buf = new Uint8Array(raw.length);
-          for (var i = 0; i < raw.length; i++) buf[i] = raw.charCodeAt(i);
-          return buf;
-        }
-        return navigator.credentials.get({
-          publicKey: {
-            challenge: base64ToBuffer(serverChallenge),
-            rpId: location.hostname,
-            userVerification: "required",
-            timeout: 60000
-          }
-        });
-      }
       function setupOrientationLock(orientation) {
         if (!screen.orientation || !screen.orientation.lock) return;
         screen.orientation.lock(orientation || "portrait-primary").catch(function () {});
@@ -4826,9 +4761,6 @@
         requestWakeLock: requestWakeLock,
         setupPushNotifications: setupPushNotifications,
         updateBadge: updateBadge,
-        setupBiometricAuth: setupBiometricAuth,
-        registerPasskey: registerPasskey,
-        loginWithPasskey: loginWithPasskey,
         setupOrientationLock: setupOrientationLock
       };
       loadLocal();
