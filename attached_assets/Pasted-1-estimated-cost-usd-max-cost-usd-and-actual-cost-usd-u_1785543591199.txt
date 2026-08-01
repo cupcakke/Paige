@@ -1,0 +1,192 @@
+1. `estimated_cost_usd`, `max_cost_usd`, and `actual_cost_usd` use binary `Float` for monetary values. Binary floating-point cannot represent many decimal currency values exactly, causing rounding errors and unreliable equality, aggregation, and limit comparisons. A fixed-precision `Numeric`/`Decimal` type should be used.
+
+2. `confidence_score` has no database constraint restricting it to its expected range, ordinarily `0.0` through `1.0`. Negative values, values above one, `NaN`, and infinity can be stored.
+
+3. `estimated_cost_usd`, `max_cost_usd`, and `actual_cost_usd` have no nonnegative constraints. The database accepts negative costs as well as non-finite floating-point values.
+
+4. `estimated_latency_seconds` and `max_latency_seconds` have no nonnegative constraints, so impossible negative durations can be persisted.
+
+5. `max_retries`, `max_repair_attempts`, `retry_count`, and `repair_count` have no nonnegative constraints, allowing negative retry and repair counts.
+
+6. Nothing enforces `retry_count <= max_retries` when `max_retries` is non-null. The model can therefore represent a task whose retry count exceeds its declared maximum.
+
+7. Nothing enforces `repair_count <= max_repair_attempts` when `max_repair_attempts` is non-null.
+
+8. `total_tokens_used` has no nonnegative constraint and can contain a negative token count.
+
+9. `total_tokens_used`, retry counters, repair counters, latency values, and their maxima use PostgreSQL `INTEGER`, which is a signed 32-bit value. Large cumulative token counts or configured limits can overflow at `2,147,483,647`; `BigInteger` is required if values may exceed that boundary.
+
+10. `status` is stored as an unconstrained `String(30)`. Although its default comes from `TaskStatus`, the database and ORM column accept arbitrary strings, misspellings, obsolete states, and otherwise invalid status values.
+
+11. The model does not enforce legal `TaskStatus` transitions. Any update can move directly between any two status strings, bypassing the imported state machine and allowing impossible workflow histories.
+
+12. `risk_level` and `execution_tier` are unconstrained strings. If these represent finite application-defined categories, invalid and misspelled values can be persisted instead of being rejected by the database.
+
+13. The approval fields have no consistency constraint. `requires_approval=False` can coexist with `approval_reason`, `approved_at`, or `approved_by_id`, while `requires_approval=True` can coexist with missing approval information even when the task is treated as approved.
+
+14. Deleting an approving user sets `approved_by_id` to `NULL` but leaves `approved_at` populated. This creates an approval record that claims approval occurred while permanently discarding who approved it.
+
+15. The lifecycle timestamps have no consistency constraints. For example, `completed_at` can precede `created_at`, `started_at` can precede `queued_at`, and `failed_at` and `completed_at` can both be populated.
+
+16. Lifecycle timestamps are not constrained by `status`. A task may have `status="completed"` with no `completed_at`, have `completed_at` while still in a created state, or contain failure details and `failed_at` while reporting a nonfailed status.
+
+17. `error_code`, `error_message`, and `error_details` are not tied to failure state. Stale failure information can remain on a successful or retried task, and a failed task can have no error information.
+
+18. `final_output_summary`, `final_manifest`, and `known_limitations` are not tied to completion state. Partial or stale final-result data can exist for uncompleted or failed tasks.
+
+19. `ARRAY(String())` permits null array elements in PostgreSQL. Consequently, `required_capabilities` and `preferred_output_formats`, annotated as `list[str]`, can be loaded with `None` elements, violating their Python type declarations.
+
+20. In-place mutations to `input_references`, `execution_context`, `final_manifest`, `known_limitations`, and `error_details` are not tracked by SQLAlchemy because the JSONB columns are not wrapped in mutable extension types such as `MutableDict` or `MutableList`. Operations such as `task.execution_context["x"] = value` or `task.known_limitations.append(value)` may not produce an `UPDATE` and can be silently lost unless the entire attribute is reassigned or explicitly marked modified.
+
+21. In-place mutations to `required_capabilities` and `preferred_output_formats` are likewise not tracked without `MutableList`. Calling `append`, `remove`, or modifying an element may not be persisted.
+
+22. `updated_at` uses SQLAlchemy’s client-side `onupdate`, not a database trigger or generated database rule. Updates performed through raw SQL or other writers can leave `updated_at` unchanged.
+
+23. On PostgreSQL, `func.now()` evaluates to the transaction start timestamp. Multiple changes made in one long-running transaction can therefore receive an `updated_at` value substantially earlier than the actual modification and can share the same timestamp despite occurring at different times.
+
+24. The defaults for `id`, `status`, `requires_approval`, `retry_count`, and `repair_count` are client-side SQLAlchemy defaults rather than server defaults. Inserts performed outside SQLAlchemy must reproduce them manually; otherwise required columns can cause insertion failures or different writers can apply inconsistent defaults.
+
+25. `short_id` is non-nullable and unique but has neither a Python default nor a server default. Every creation path must generate it correctly before insertion, unlike `id`; omitting it causes an integrity error.
+
+26. `user_id` has both a standalone index and a composite index whose first column is `user_id`. PostgreSQL can use `ix_tasks_user_id_created_at` for searches on `user_id` alone, so the standalone index is generally redundant and adds storage and write-maintenance overhead.
+
+27. `workspace_id` likewise has both a standalone index and a composite index beginning with `workspace_id`. The standalone index is generally redundant and unnecessarily increases insert, update, delete, vacuum, and storage costs.
+
+28. `subtasks` is ordered only by `Subtask.created_at`. Rows with identical timestamps have no deterministic secondary ordering, so their order can vary between queries.
+
+29. `events` is ordered only by `TaskEvent.occurred_at`. Events sharing a timestamp can be returned in nondeterministic order, which is especially problematic when reconstructing a state sequence.
+
+30. `artifacts` is ordered only by `Artifact.created_at`. Artifacts with equal timestamps have nondeterministic relative ordering.
+
+31. Every relationship uses `lazy="select"`. Iterating over tasks and accessing any of `user`, `approved_by`, `workspace`, `subtasks`, `events`, `artifacts`, or `plan` can issue one additional query per task, producing severe N+1 query behavior.
+
+32. Accessing the lazy relationships from SQLAlchemy async code without the required greenlet/loading context can raise `MissingGreenlet` instead of loading the relationship.
+
+33. The one-to-one `plan` relationship declares `uselist=False`, but that declaration alone does not guarantee database-level uniqueness. Unless `TaskPlan.task_id` has a unique constraint in the unshown related model, multiple plans can reference one task, producing warnings and nondeterministic selection of a supposedly singular plan.
+
+34. `__repr__` reads mapped attributes directly. If those attributes are expired and the instance is detached, producing a representation can raise `DetachedInstanceError`; if it remains attached, logging or debugging the object can unexpectedly issue a database query.
+
+35. The model has no optimistic-concurrency/version column. Concurrent sessions can load the same task, independently modify workflow state, counters, approval data, or results, and overwrite one another without detecting the lost update.
+
+36. Counter fields provide no database-side atomic increment mechanism. If callers implement increments by reading `retry_count` or `repair_count`, adding one, and committing, concurrent workers can overwrite each other and undercount attempts.
+
+37. `correlation_id` is neither unique nor indexed. If it is used for correlation lookups, duplicate identifiers are accepted and lookups require scans rather than an efficient indexed search.
+
+38. `task_category`, `risk_level`, `execution_tier`, `required_capabilities`, and `preferred_output_formats` have no normalization or consistency enforcement. Values differing only by case, whitespace, spelling, or obsolete terminology are stored as distinct values and can break filtering and aggregation.
+
+39. The model permits `max_cost_usd` and `max_latency_seconds` to be lower than already recorded or estimated values. No constraint checks `actual_cost_usd <= max_cost_usd`, `estimated_cost_usd <= max_cost_usd`, or `estimated_latency_seconds <= max_latency_seconds`.
+
+40. PostgreSQL-specific `UUID`, `ARRAY`, and `JSONB` types make the model nonportable to other SQLAlchemy-supported databases. Test or deployment environments using another database dialect cannot create this schema without replacements or compatibility handling.
+
+that’s all.
+
+
+1. `Boolean` is imported from SQLAlchemy but never used, producing a lint/static-analysis error and unnecessary namespace clutter.
+
+2. `dependency_ids` stores references as a PostgreSQL UUID array rather than foreign keys. The database therefore cannot prevent nonexistent subtask IDs, IDs deleted later, or IDs belonging to another task.
+
+3. `dependency_ids` permits a subtask to depend on itself because no validation or database constraint rejects `self.id`.
+
+4. Nothing prevents duplicate UUIDs inside `dependency_ids`, which can cause dependencies to be counted or processed more than once.
+
+5. Nothing prevents cycles in the dependency graph, including indirect cycles such as A → B → C → A. Such cycles can leave subtasks permanently unexecutable.
+
+6. `parallel_with_ids` has no referential integrity. It can contain nonexistent, deleted, or cross-task subtask IDs.
+
+7. `parallel_with_ids` permits self-references and duplicate IDs.
+
+8. Parallel relationships can be asymmetric: A can list B while B does not list A. The model provides no canonical interpretation or consistency enforcement.
+
+9. The same subtask can appear in both `dependency_ids` and `parallel_with_ids`, creating contradictory scheduling instructions.
+
+10. `parallel_with_ids` duplicates scheduling information that should generally be derivable from the dependency graph and execution policy, allowing the two representations to become inconsistent.
+
+11. PostgreSQL arrays permit null elements unless explicitly constrained. Consequently, `dependency_ids` and `parallel_with_ids` can contain `NULL` entries despite being annotated as `List[uuid.UUID]`.
+
+12. In-place changes to `dependency_ids` and `parallel_with_ids`, such as `subtask.dependency_ids.append(x)`, are not reliably detected by SQLAlchemy without `MutableList` or explicit reassignment. Such changes can silently fail to persist.
+
+13. No GIN or equivalent array index is defined for `dependency_ids` or `parallel_with_ids`. Dependency containment or reverse-dependency queries can require full-table scans.
+
+14. `execution_order` has no nonnegative check constraint, so negative execution positions are accepted.
+
+15. There is no uniqueness constraint on `(task_id, execution_order)`. If execution order is intended to identify a unique position, multiple subtasks can occupy that position ambiguously.
+
+16. There is no validation ensuring that `execution_order` is compatible with `dependency_ids`; a subtask can be ordered before a dependency while simultaneously claiming that the dependency must run first.
+
+17. `label`, `objective`, and `capability_class` are non-null but may still be empty strings or whitespace-only strings. No check constraint or model validation enforces meaningful values.
+
+18. `acceptance_criteria` is annotated as a list, but JSONB does not enforce that the stored top-level JSON value is an array. Scalars and objects can be inserted outside type-checked Python code.
+
+19. `inputs`, `expected_outputs`, `worker_config`, `resource_usage`, and `error_details` are annotated as dictionaries, but JSONB does not enforce that their top-level values are objects.
+
+20. `validation_notes`, `tool_call_records`, and `evidence_references` are annotated as lists, but JSONB does not enforce array-shaped values.
+
+21. The JSON fields use `Any`, which permits Python values such as UUIDs, datetimes, bytes, arbitrary objects, and other values that the configured JSON serializer may not support. Assignments accepted by the type hints can consequently fail at statement execution.
+
+22. None of the JSONB fields use SQLAlchemy mutable extensions. In-place mutations such as `subtask.inputs["x"] = value` or `subtask.validation_notes.append(note)` may not mark the attribute dirty and therefore may not be persisted.
+
+23. No schema validation is applied to any JSONB field. Malformed acceptance criteria, worker configurations, tool records, resource-usage records, and evidence references can be stored and fail only when downstream code attempts to consume them.
+
+24. `max_retries` has no check constraint and can be negative.
+
+25. `max_time_budget_seconds` has no check constraint and can be negative.
+
+26. `max_cost_budget_usd` has no check constraint and can be negative.
+
+27. `retry_count` and `repair_count` have no nonnegative constraints and can be negative.
+
+28. No invariant requires `retry_count` to remain within the configured retry limit. It can exceed `max_retries` without rejection.
+
+29. `Float` is unsuitable for monetary values such as `max_cost_budget_usd` because binary floating-point cannot exactly represent many decimal currency values. This can cause rounding and budget-comparison errors; a fixed-precision `Numeric`/`Decimal` type is required.
+
+30. PostgreSQL floating-point columns permit special values such as `NaN` and infinities. No constraints reject these values for cost, elapsed time, or confidence, which can break comparisons, ordering, aggregation, and validation logic.
+
+31. `confidence_estimate` has no range constraint. Values below 0 or above 1 can be stored if confidence is intended to be a normalized probability.
+
+32. `elapsed_seconds` has no nonnegative constraint and can contain negative durations.
+
+33. `elapsed_seconds` is independently writable and can disagree with `started_at` and `completed_at`, creating multiple conflicting representations of elapsed time.
+
+34. `risk_level` is an unrestricted string. Invalid values and inconsistent spellings or casing can be stored because there is no enum or check constraint.
+
+35. `status` is an unrestricted string even though `SubtaskStatus` exists. Any arbitrary value can be persisted, defeating state-machine assumptions.
+
+36. The state machine is not enforced at the database or model level. Illegal transitions, such as completed → pending or failed → running, can be written directly.
+
+37. `capability_class` and `worker_type` are unrestricted strings, allowing values that the worker-routing implementation may not recognize.
+
+38. Status-dependent fields are not constrained. For example, a row may be marked completed without `completed_at`, failed without error information, or pending while containing completion and failure timestamps.
+
+39. Mutually contradictory timestamps are permitted. `completed_at` and `failed_at` can both be set, and either can precede `created_at`, `queued_at`, or `started_at`.
+
+40. Results and errors are not mutually constrained. A subtask can simultaneously contain successful result data and failure data without any indication of which representation is authoritative.
+
+41. `id`, `execution_order`, retry limits, budget values, risk level, status, and counters use client-side SQLAlchemy defaults rather than database `server_default` values. Inserts performed through raw SQL or other database clients must provide them explicitly and may fail their non-null constraints.
+
+42. Client-side defaults are generally applied during statement execution, not necessarily when a normal declarative object is constructed. Before flush, attributes annotated as non-optional—such as `id`, `status`, and the counters—may still be `None`, contradicting their type annotations and potentially breaking pre-flush logic.
+
+43. `created_at` and `updated_at` are annotated as non-optional but are populated by server defaults. They can be `None` on newly constructed objects until the insert is flushed and server-generated values are loaded.
+
+44. `updated_at` uses SQLAlchemy’s `onupdate=func.now()` rather than a database trigger or equivalent server-enforced mechanism. Updates issued outside SQLAlchemy can leave `updated_at` unchanged.
+
+45. No optimistic-lock/version column is present. Concurrent workers can read the same row and overwrite each other’s status, counters, timestamps, results, or errors without detecting a lost update.
+
+46. `task_id` has `index=True` while two composite indexes already begin with `task_id`. PostgreSQL can generally use either composite B-tree index for task-only filtering, so the standalone task index is likely redundant and adds storage and write-maintenance overhead.
+
+47. `celery_task_id` is not indexed. Looking up subtasks by Celery task identifier—common for callbacks, revocation, and reconciliation—will require a table scan.
+
+48. `correlation_id` is not indexed. Correlation-based tracing or callback lookup will require a table scan.
+
+49. `celery_task_id` has no uniqueness constraint. Multiple subtasks can accidentally claim the same current Celery task identifier, making callback ownership ambiguous.
+
+50. Both relationships use `lazy="select"`, which can produce N+1-query behavior when task or artifact data is accessed across collections of subtasks.
+
+51. `lazy="select"` can trigger implicit database I/O. When these models are used with an async SQLAlchemy session, attribute access outside the required greenlet/session context can raise `MissingGreenlet` or detached-instance errors.
+
+52. Combining `ForeignKey(..., ondelete="CASCADE")` with ORM-managed relationship cascades requires coordinated `passive_deletes` configuration on the parent relationship. If the unseen `Task.subtasks` relationship is not configured appropriately, deletion can cause unnecessary child loading or attempts to null a non-nullable `task_id` instead of relying cleanly on database cascading.
+
+53. PostgreSQL-specific `ARRAY`, `JSONB`, and dialect `UUID` types make the model non-portable to other supported SQLAlchemy databases. Test environments using SQLite or another backend cannot create or exercise this schema without substitutions.
+
+54. The model contains no validation hooks, constructors, or database constraints that enforce its cross-field invariants. Python type annotations alone provide no runtime protection, so invalid values can be assigned and flushed successfully whenever the database type itself accepts them.
+
+that’s all.
