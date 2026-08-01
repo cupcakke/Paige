@@ -115,7 +115,6 @@ async def _execute_subtask_async(subtask_id: str, task_id: str) -> Dict[str, Any
         worker_input = WorkerInput(
             subtask_id=subtask.id,
             task_id=task.id,
-            workspace_id=task.workspace_id,
             capability_class=subtask.capability_class,
             objective=subtask.objective,
             inputs=subtask.inputs or {},

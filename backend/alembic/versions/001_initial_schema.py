@@ -17,87 +17,11 @@ depends_on: str | None = None
 
 
 def upgrade() -> None:
-    # ── users ────────────────────────────────────────────────────────────────
-    op.create_table(
-        "users",
-        sa.Column("id", postgresql.UUID(as_uuid=True), nullable=False),
-        sa.Column("email", sa.String(320), nullable=False),
-        sa.Column("hashed_password", sa.String(255), nullable=False),
-        sa.Column("display_name", sa.String(120), nullable=False),
-        sa.Column("is_active", sa.Boolean(), nullable=False, server_default="true"),
-        sa.Column("is_superuser", sa.Boolean(), nullable=False, server_default="false"),
-        sa.Column(
-            "created_at",
-            sa.DateTime(timezone=True),
-            nullable=False,
-            server_default=sa.func.now(),
-        ),
-        sa.Column(
-            "updated_at",
-            sa.DateTime(timezone=True),
-            nullable=False,
-            server_default=sa.func.now(),
-        ),
-        sa.Column("last_login_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("settings", postgresql.JSONB(), nullable=True),
-        sa.PrimaryKeyConstraint("id"),
-        sa.UniqueConstraint("email"),
-    )
-    op.create_index("ix_users_email", "users", ["email"], unique=True)
-
-    # ── workspaces ───────────────────────────────────────────────────────────
-    op.create_table(
-        "workspaces",
-        sa.Column("id", postgresql.UUID(as_uuid=True), nullable=False),
-        sa.Column("name", sa.String(200), nullable=False),
-        sa.Column("slug", sa.String(120), nullable=False),
-        sa.Column("owner_id", postgresql.UUID(as_uuid=True), nullable=False),
-        sa.Column("is_active", sa.Boolean(), nullable=False, server_default="true"),
-        sa.Column("policy", postgresql.JSONB(), nullable=True),
-        sa.Column(
-            "created_at",
-            sa.DateTime(timezone=True),
-            nullable=False,
-            server_default=sa.func.now(),
-        ),
-        sa.Column(
-            "updated_at",
-            sa.DateTime(timezone=True),
-            nullable=False,
-            server_default=sa.func.now(),
-        ),
-        sa.ForeignKeyConstraint(["owner_id"], ["users.id"], ondelete="CASCADE"),
-        sa.PrimaryKeyConstraint("id"),
-        sa.UniqueConstraint("slug"),
-    )
-    op.create_index("ix_workspaces_slug", "workspaces", ["slug"], unique=True)
-
-    # ── workspace_members ─────────────────────────────────────────────────────
-    op.create_table(
-        "workspace_members",
-        sa.Column("id", sa.Integer(), autoincrement=True, nullable=False),
-        sa.Column("workspace_id", postgresql.UUID(as_uuid=True), nullable=False),
-        sa.Column("user_id", postgresql.UUID(as_uuid=True), nullable=False),
-        sa.Column("role", sa.String(30), nullable=False, server_default="member"),
-        sa.Column(
-            "joined_at",
-            sa.DateTime(timezone=True),
-            nullable=False,
-            server_default=sa.func.now(),
-        ),
-        sa.ForeignKeyConstraint(["workspace_id"], ["workspaces.id"], ondelete="CASCADE"),
-        sa.ForeignKeyConstraint(["user_id"], ["users.id"], ondelete="CASCADE"),
-        sa.PrimaryKeyConstraint("id"),
-        sa.UniqueConstraint("workspace_id", "user_id", name="uq_workspace_member"),
-    )
-
     # ── tasks ─────────────────────────────────────────────────────────────────
     op.create_table(
         "tasks",
         sa.Column("id", postgresql.UUID(as_uuid=True), nullable=False),
         sa.Column("short_id", sa.String(26), nullable=False),
-        sa.Column("user_id", postgresql.UUID(as_uuid=True), nullable=True),
-        sa.Column("workspace_id", postgresql.UUID(as_uuid=True), nullable=False),
         sa.Column("title", sa.String(500), nullable=False),
         sa.Column("description", sa.Text(), nullable=True),
         sa.Column("status", sa.String(30), nullable=False, server_default="CREATED"),
@@ -117,7 +41,6 @@ def upgrade() -> None:
         sa.Column("requires_approval", sa.Boolean(), nullable=False, server_default="false"),
         sa.Column("approval_reason", sa.Text(), nullable=True),
         sa.Column("approved_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("approved_by_id", postgresql.UUID(as_uuid=True), nullable=True),
         sa.Column("actual_cost_usd", sa.Float(), nullable=True),
         sa.Column("total_tokens_used", sa.Integer(), nullable=True),
         sa.Column("execution_context", postgresql.JSONB(), nullable=True),
@@ -146,15 +69,10 @@ def upgrade() -> None:
         sa.Column("error_code", sa.String(60), nullable=True),
         sa.Column("error_message", sa.Text(), nullable=True),
         sa.Column("error_details", postgresql.JSONB(), nullable=True),
-        sa.ForeignKeyConstraint(["user_id"], ["users.id"], ondelete="SET NULL"),
-        sa.ForeignKeyConstraint(["workspace_id"], ["workspaces.id"], ondelete="CASCADE"),
-        sa.ForeignKeyConstraint(["approved_by_id"], ["users.id"], ondelete="SET NULL"),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("short_id"),
     )
     op.create_index("ix_tasks_short_id", "tasks", ["short_id"], unique=True)
-    op.create_index("ix_tasks_user_id_created_at", "tasks", ["user_id", "created_at"])
-    op.create_index("ix_tasks_workspace_id_status", "tasks", ["workspace_id", "status"])
     op.create_index("ix_tasks_status", "tasks", ["status"])
 
     # ── subtasks ──────────────────────────────────────────────────────────────
@@ -358,11 +276,10 @@ def upgrade() -> None:
         sa.UniqueConstraint("name", "version", name="uq_capability_name_version"),
     )
 
-    # ── workspace_memory_entries ──────────────────────────────────────────────
+    # ── agent_memory_entries ──────────────────────────────────────────────────
     op.create_table(
-        "workspace_memory_entries",
+        "agent_memory_entries",
         sa.Column("id", postgresql.UUID(as_uuid=True), nullable=False),
-        sa.Column("workspace_id", postgresql.UUID(as_uuid=True), nullable=False),
         sa.Column("source_task_id", postgresql.UUID(as_uuid=True), nullable=True),
         sa.Column("category", sa.String(60), nullable=False),
         sa.Column("title", sa.String(500), nullable=False),
@@ -373,10 +290,9 @@ def upgrade() -> None:
         sa.Column("source_reference", sa.Text(), nullable=True),
         sa.Column("confidence", sa.Float(), nullable=True),
         sa.Column("expires_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("retention_policy", sa.String(30), nullable=False, server_default="workspace_lifetime"),
+        sa.Column("retention_policy", sa.String(30), nullable=False, server_default="permanent"),
         sa.Column("is_deleted", sa.Boolean(), nullable=False, server_default="false"),
         sa.Column("deleted_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("deleted_by_id", postgresql.UUID(as_uuid=True), nullable=True),
         sa.Column(
             "created_at",
             sa.DateTime(timezone=True),
@@ -389,24 +305,19 @@ def upgrade() -> None:
             nullable=False,
             server_default=sa.func.now(),
         ),
-        sa.ForeignKeyConstraint(["workspace_id"], ["workspaces.id"], ondelete="CASCADE"),
         sa.ForeignKeyConstraint(["source_task_id"], ["tasks.id"], ondelete="SET NULL"),
-        sa.ForeignKeyConstraint(["deleted_by_id"], ["users.id"], ondelete="SET NULL"),
         sa.PrimaryKeyConstraint("id"),
     )
-    op.create_index("ix_memory_workspace_id_created_at", "workspace_memory_entries", ["workspace_id", "created_at"])
-    op.create_index("ix_memory_workspace_id_category", "workspace_memory_entries", ["workspace_id", "category"])
-    op.create_index("ix_memory_workspace_id_is_deleted", "workspace_memory_entries", ["workspace_id", "is_deleted"])
+    op.create_index("ix_memory_created_at", "agent_memory_entries", ["created_at"])
+    op.create_index("ix_memory_category", "agent_memory_entries", ["category"])
+    op.create_index("ix_memory_is_deleted", "agent_memory_entries", ["is_deleted"])
 
 
 def downgrade() -> None:
-    op.drop_table("workspace_memory_entries")
+    op.drop_table("agent_memory_entries")
     op.drop_table("capability_definitions")
     op.drop_table("task_plans")
     op.drop_table("artifacts")
     op.drop_table("task_events")
     op.drop_table("subtasks")
     op.drop_table("tasks")
-    op.drop_table("workspace_members")
-    op.drop_table("workspaces")
-    op.drop_table("users")

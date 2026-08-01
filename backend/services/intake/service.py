@@ -27,7 +27,6 @@ from core.state_machine import TaskStatus, now_utc
 from core.storage import input_key, upload_bytes, upload_file_object
 from models.event import TaskEvent
 from models.task import Task
-from models.user import Workspace
 from schemas.intake import IntakeInputReference, IntakeRequest, IntakeResponse
 
 logger = get_logger(__name__)
@@ -65,10 +64,12 @@ class IntakeService:
 
     # ── Rate limiting ─────────────────────────────────────────────────────────
 
-    async def _check_rate_limits(self, user_id: str) -> None:
-        """Raise HTTPException if the user exceeds any rate limit."""
+    async def _check_rate_limits(self, client_key: str) -> None:
+        """Raise HTTPException if the caller exceeds any rate limit."""
+        if not settings.redis_enabled:
+            return  # Rate limiting requires Redis; skip when unconfigured.
         rpm_count = await increment_rate_counter(
-            f"user:{user_id}:tasks_rpm", window_seconds=60
+            f"{client_key}:tasks_rpm", window_seconds=60
         )
         if rpm_count > settings.RATE_LIMIT_REQUESTS_PER_MINUTE:
             raise HTTPException(
@@ -77,40 +78,13 @@ class IntakeService:
             )
 
         hourly_count = await increment_rate_counter(
-            f"user:{user_id}:tasks_hourly", window_seconds=3600
+            f"{client_key}:tasks_hourly", window_seconds=3600
         )
         if hourly_count > settings.RATE_LIMIT_TASKS_PER_HOUR:
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
                 detail="Rate limit exceeded: too many tasks per hour.",
             )
-
-    # ── Workspace validation ──────────────────────────────────────────────────
-
-    async def _validate_workspace(
-        self, workspace_id: uuid.UUID, user_id: uuid.UUID
-    ) -> Workspace:
-        """Ensure the workspace exists, is active, and the user has access."""
-        from sqlalchemy import select
-
-        from models.user import WorkspaceMember
-
-        result = await self._db.execute(
-            select(Workspace)
-            .join(WorkspaceMember, WorkspaceMember.workspace_id == Workspace.id)
-            .where(
-                Workspace.id == workspace_id,
-                Workspace.is_active.is_(True),
-                WorkspaceMember.user_id == user_id,
-            )
-        )
-        workspace: Optional[Workspace] = result.scalar_one_or_none()
-        if workspace is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Workspace {workspace_id} not found or inactive.",
-            )
-        return workspace
 
     # ── File upload handling ──────────────────────────────────────────────────
 
@@ -196,22 +170,20 @@ class IntakeService:
     async def create_task(
         self,
         request: IntakeRequest,
-        user_id: uuid.UUID,
         uploaded_files: Optional[list[UploadFile]] = None,
+        rate_limit_key: str = "global",
     ) -> IntakeResponse:
         """
         Validate, normalise, and persist a new task.
 
         Steps:
           1. Rate-limit check
-          2. Workspace ownership check
-          3. File upload and storage
-          4. Task record creation
-          5. Initial audit event
-          6. Return intake response
+          2. File upload and storage
+          3. Task record creation
+          4. Initial audit event
+          5. Return intake response
         """
-        await self._check_rate_limits(str(user_id))
-        await self._validate_workspace(request.workspace_id, user_id)
+        await self._check_rate_limits(rate_limit_key)
 
         # Generate identifiers
         task_id = uuid.uuid4()
@@ -224,8 +196,6 @@ class IntakeService:
             "Accepting new task",
             task_id=str(task_id),
             short_id=short_id,
-            user_id=str(user_id),
-            workspace_id=str(request.workspace_id),
             title=request.title,
         )
 
@@ -246,8 +216,6 @@ class IntakeService:
         task = Task(
             id=task_id,
             short_id=short_id,
-            user_id=user_id,
-            workspace_id=request.workspace_id,
             title=request.title,
             description=request.description,
             status=TaskStatus.CREATED.value,
@@ -280,13 +248,12 @@ class IntakeService:
             task_id=task_id,
             event_type="TASK_CREATED",
             actor_type="user",
-            actor_id=str(user_id),
+            actor_id="anonymous",
             from_status=None,
             to_status=TaskStatus.CREATED.value,
             reason="Task accepted by intake service",
             event_metadata={
                 "title": request.title,
-                "workspace_id": str(request.workspace_id),
                 "file_count": len(uploaded_files) if uploaded_files else 0,
             },
             correlation_id=correlation_id,
@@ -307,6 +274,5 @@ class IntakeService:
             task_id=task_id,
             short_id=short_id,
             status=TaskStatus.CREATED.value,
-            workspace_id=request.workspace_id,
             correlation_id=correlation_id,
         )

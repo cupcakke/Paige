@@ -126,9 +126,7 @@ class OrchestratorService:
         # Enforce task-level concurrency
         max_concurrent = min(
             settings.ORCHESTRATOR_TASK_CONCURRENCY,
-            task.workspace.policy.get("task_concurrency", settings.ORCHESTRATOR_TENANT_CONCURRENCY)
-            if task.workspace and task.workspace.policy
-            else settings.ORCHESTRATOR_TASK_CONCURRENCY,
+            settings.ORCHESTRATOR_TENANT_CONCURRENCY,
         )
 
         for subtask in all_subtasks:

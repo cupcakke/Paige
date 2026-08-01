@@ -6,11 +6,9 @@ from __future__ import annotations
 
 from typing import Any, Dict, List
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel
 
-from api.dependencies import get_current_user
-from models.user import User
 from services.capabilities.registry import (
     get_capability_definition,
     list_capability_definitions,
@@ -33,9 +31,7 @@ class CapabilityInfo(BaseModel):
 
 
 @router.get("/", response_model=List[CapabilityInfo])
-async def list_capabilities(
-    _: User = Depends(get_current_user),
-) -> List[CapabilityInfo]:
+async def list_capabilities() -> List[CapabilityInfo]:
     """List all registered capability definitions."""
     return [
         CapabilityInfo(**{
@@ -49,10 +45,7 @@ async def list_capabilities(
 
 
 @router.get("/{name}", response_model=CapabilityInfo)
-async def get_capability(
-    name: str,
-    _: User = Depends(get_current_user),
-) -> CapabilityInfo:
+async def get_capability(name: str) -> CapabilityInfo:
     """Get a single capability definition by name."""
     try:
         defn = get_capability_definition(name)

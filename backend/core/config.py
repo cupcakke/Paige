@@ -39,20 +39,10 @@ class AppSettings(BaseSettings):
     APP_WORKERS: int = 4
     APP_LOG_LEVEL: str = "info"
     APP_CORS_ORIGINS: str = "http://localhost:3000"
-    ALLOW_ANONYMOUS_ACCESS: bool = True
 
     @property
     def cors_origins_list(self) -> List[str]:
         return [o.strip() for o in self.APP_CORS_ORIGINS.split(",") if o.strip()]
-
-    # ── Authentication ────────────────────────────────────────────────────────
-    JWT_SECRET_KEY: str = Field(
-        default_factory=lambda: secrets.token_urlsafe(48),
-        min_length=32,
-    )
-    JWT_ALGORITHM: str = "HS256"
-    JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
-    JWT_REFRESH_TOKEN_EXPIRE_DAYS: int = 30
 
     # ── PostgreSQL ────────────────────────────────────────────────────────────
     DATABASE_URL: str = Field(...)

@@ -26,15 +26,10 @@ if TYPE_CHECKING:
     from models.event import TaskEvent
     from models.plan import TaskPlan
     from models.subtask import Subtask
-    from models.user import User, Workspace
 
 
 class Task(Base):
     __tablename__ = "tasks"
-    __table_args__ = (
-        Index("ix_tasks_user_id_created_at", "user_id", "created_at"),
-        Index("ix_tasks_workspace_id_status", "workspace_id", "status"),
-    )
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
@@ -45,19 +40,6 @@ class Task(Base):
         String(26),
         nullable=False,
         unique=True,
-        index=True,
-    )
-
-    user_id: Mapped[Optional[uuid.UUID]] = mapped_column(
-        UUID(as_uuid=True),
-        ForeignKey("users.id", ondelete="SET NULL"),
-        nullable=True,
-        index=True,
-    )
-    workspace_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True),
-        ForeignKey("workspaces.id", ondelete="CASCADE"),
-        nullable=False,
         index=True,
     )
 
@@ -137,11 +119,6 @@ class Task(Base):
     )
     approved_at: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True),
-        nullable=True,
-    )
-    approved_by_id: Mapped[Optional[uuid.UUID]] = mapped_column(
-        UUID(as_uuid=True),
-        ForeignKey("users.id", ondelete="SET NULL"),
         nullable=True,
     )
 
@@ -229,23 +206,6 @@ class Task(Base):
         nullable=True,
     )
 
-    user: Mapped[Optional["User"]] = relationship(
-        "User",
-        back_populates="tasks",
-        foreign_keys=[user_id],
-        lazy="select",
-    )
-    approved_by: Mapped[Optional["User"]] = relationship(
-        "User",
-        foreign_keys=[approved_by_id],
-        lazy="select",
-    )
-    workspace: Mapped["Workspace"] = relationship(
-        "Workspace",
-        back_populates="tasks",
-        foreign_keys=[workspace_id],
-        lazy="select",
-    )
     subtasks: Mapped[List["Subtask"]] = relationship(
         "Subtask",
         back_populates="task",

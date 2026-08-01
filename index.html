@@ -1550,8 +1550,6 @@
   <script>
     window.AGENTOS_CONFIG = {
       apiBase: "/api/v1",
-      apiTokenKey: "agentos:access-token",
-      apiRefreshTokenKey: "agentos:refresh-token",
       activeTaskKey: "agentos:active-task-id"
     };
   </script>
@@ -2207,9 +2205,6 @@
         ibWrap = $("ib-wrap");
       if (!sa || !ml || !ta || !sbtn || !sico || !stb || !istrip || !ibWrap) return;
       var apiConfig = window.AGENTOS_CONFIG;
-      function getToken() {
-        return localStorage.getItem(apiConfig.apiTokenKey) || "";
-      }
       function apiPath(path) {
         return apiConfig.apiBase + path;
       }
@@ -2228,8 +2223,6 @@
       async function apiFetch(path, options) {
         options = options || {};
         var headers = new Headers(options.headers || {});
-        var token = getToken();
-        if (token) headers.set("Authorization", "Bearer " + token);
         headers.set("X-Request-ID", crypto.randomUUID ? crypto.randomUUID() : String(Date.now()));
         var response = await fetch(apiPath(path), Object.assign({}, options, { headers: headers }));
         if (!response.ok) throw new Error(await readApiError(response));
@@ -3338,33 +3331,11 @@
         });
         return files;
       }
-      async function loadWorkspaces() {
-        if (!getToken()) {
-          var anonymousResponse = await apiFetch("/auth/anonymous-workspace");
-          var anonymousWorkspace = await anonymousResponse.json();
-          workspaces = [anonymousWorkspace];
-          currentWorkspaceId = anonymousWorkspace.id;
-          localStorage.setItem("agentos:workspace-id", currentWorkspaceId);
-          return;
-        }
-        var response = await apiFetch("/auth/workspaces");
-        workspaces = await response.json();
-        if (!workspaces.length) throw new Error("Nincs elérhető workspace a fiókhoz.");
-        var remembered = localStorage.getItem("agentos:workspace-id");
-        var match = workspaces.find(function (workspace) { return workspace.id === remembered; });
-        currentWorkspaceId = (match || workspaces[0]).id;
-        localStorage.setItem("agentos:workspace-id", currentWorkspaceId);
-      }
-      async function authenticateForWorkspace() {
-        if (!currentWorkspaceId) await loadWorkspaces();
-      }
       async function submitTask(text, imageItems, textItems) {
-        await authenticateForWorkspace();
         var payload = new FormData();
         var title = sliceText(nws(text) || "Mellékletek feldolgozása", 180);
         payload.append("title", title);
         payload.append("description", text || "");
-        payload.append("workspace_id", currentWorkspaceId);
         payload.append("preferred_output_formats", JSON.stringify(["markdown"]));
         payload.append("context", JSON.stringify({
           submitted_from: "agentos_web_client",
@@ -3447,7 +3418,6 @@
         if (progressSocket) progressSocket.close();
         var protocol = location.protocol === "https:" ? "wss:" : "ws:";
         var socketUrl = protocol + "//" + location.host + "/ws/tasks/" + encodeURIComponent(activeTaskId);
-        if (getToken()) socketUrl += "?token=" + encodeURIComponent(getToken());
         progressSocket = new WebSocket(socketUrl);
         progressSocket.onmessage = function (event) {
           try {

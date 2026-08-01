@@ -95,7 +95,6 @@ class AggregatorService:
         synthesis_input = WorkerInput(
             subtask_id=uuid.uuid4(),
             task_id=task.id,
-            workspace_id=task.workspace_id,
             capability_class="synthesis",
             objective=task.title,
             inputs={

@@ -1,42 +1,34 @@
 """
-AgentOS – WorkspaceMemoryEntry ORM model.
+AgentOS – AgentMemoryEntry ORM model.
 
-Long-term workspace knowledge store with tenant isolation, explicit retention
-policies, provenance metadata, and deletion support.
+Long-term agent knowledge store with explicit retention policies, provenance
+metadata, and soft-deletion support. Scoped globally (no tenant/workspace
+concept) with optional linkage back to the task that produced an entry.
 """
 
 from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import TYPE_CHECKING, Optional
+from typing import Optional
 
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Index, Integer, String, Text, func
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Index, String, Text, func
 from sqlalchemy.dialects.postgresql import JSONB, UUID
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column
 
 from core.database import Base
 
-if TYPE_CHECKING:
-    from models.user import Workspace
 
-
-class WorkspaceMemoryEntry(Base):
-    __tablename__ = "workspace_memory_entries"
+class AgentMemoryEntry(Base):
+    __tablename__ = "agent_memory_entries"
     __table_args__ = (
-        Index("ix_memory_workspace_id_created_at", "workspace_id", "created_at"),
-        Index("ix_memory_workspace_id_category", "workspace_id", "category"),
-        Index("ix_memory_workspace_id_is_deleted", "workspace_id", "is_deleted"),
+        Index("ix_memory_created_at", "created_at"),
+        Index("ix_memory_category", "category"),
+        Index("ix_memory_is_deleted", "is_deleted"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
-    )
-    workspace_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True),
-        ForeignKey("workspaces.id", ondelete="CASCADE"),
-        nullable=False,
-        index=True,
     )
     # Task that produced this memory entry (optional)
     source_task_id: Mapped[Optional[uuid.UUID]] = mapped_column(
@@ -68,9 +60,9 @@ class WorkspaceMemoryEntry(Base):
         DateTime(timezone=True), nullable=True
     )
     retention_policy: Mapped[str] = mapped_column(
-        String(30), nullable=False, default="workspace_lifetime"
+        String(30), nullable=False, default="permanent"
     )
-    # "workspace_lifetime" | "task_lifetime" | "explicit_expiry" | "permanent"
+    # "task_lifetime" | "explicit_expiry" | "permanent"
 
     # ── Soft-delete ───────────────────────────────────────────────────────────
     is_deleted: Mapped[bool] = mapped_column(
@@ -78,11 +70,6 @@ class WorkspaceMemoryEntry(Base):
     )
     deleted_at: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True), nullable=True
-    )
-    deleted_by_id: Mapped[Optional[uuid.UUID]] = mapped_column(
-        UUID(as_uuid=True),
-        ForeignKey("users.id", ondelete="SET NULL"),
-        nullable=True,
     )
 
     # ── Timestamps ────────────────────────────────────────────────────────────
@@ -96,13 +83,8 @@ class WorkspaceMemoryEntry(Base):
         onupdate=func.now(),
     )
 
-    # ── Relationship ──────────────────────────────────────────────────────────
-    workspace: Mapped["Workspace"] = relationship(
-        "Workspace", back_populates="memory_entries", lazy="select"
-    )
-
     def __repr__(self) -> str:
         return (
-            f"<WorkspaceMemoryEntry id={self.id} category={self.category!r} "
+            f"<AgentMemoryEntry id={self.id} category={self.category!r} "
             f"title={self.title[:40]!r}>"
         )

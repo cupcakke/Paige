@@ -20,7 +20,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response as FastAPIRes
 from fastapi.staticfiles import StaticFiles
 from prometheus_client import Counter, Histogram, generate_latest, CONTENT_TYPE_LATEST
 
-from api.routers import artifacts, capabilities, health, tasks, users, websocket
+from api.routers import artifacts, capabilities, health, tasks, websocket
 from core.config import settings
 from core.database import check_db_health, dispose_engine
 from core.logging_config import configure_logging, get_logger, set_correlation_id
@@ -197,7 +197,6 @@ def create_app() -> FastAPI:
 
     # ── Routers ───────────────────────────────────────────────────────────────
     app.include_router(health.router)
-    app.include_router(users.router)
     app.include_router(tasks.router, prefix="/api/v1")
     app.include_router(artifacts.router, prefix="/api/v1")
     app.include_router(capabilities.router, prefix="/api/v1")

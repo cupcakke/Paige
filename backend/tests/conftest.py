@@ -18,7 +18,6 @@ from sqlalchemy.pool import NullPool
 
 os.environ.setdefault("APP_ENV", "test")
 os.environ.setdefault("APP_SECRET_KEY", "test_secret_key_at_least_32_characters_long_for_tests")
-os.environ.setdefault("JWT_SECRET_KEY", "test_jwt_secret_key_at_least_32_characters_long_for_tests")
 os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://agentos:agentos_secret@localhost:5432/agentos_test")
 os.environ.setdefault("DATABASE_URL_SYNC", "postgresql://agentos:agentos_secret@localhost:5432/agentos_test")
 os.environ.setdefault("REDIS_URL", "redis://localhost:6379/15")
@@ -44,14 +43,4 @@ def event_loop():
 
 @pytest.fixture
 def sample_task_id() -> uuid.UUID:
-    return uuid.uuid4()
-
-
-@pytest.fixture
-def sample_user_id() -> uuid.UUID:
-    return uuid.uuid4()
-
-
-@pytest.fixture
-def sample_workspace_id() -> uuid.UUID:
     return uuid.uuid4()

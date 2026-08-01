@@ -8,18 +8,17 @@ import json
 import uuid
 from typing import List, Optional
 
-from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.dependencies import get_current_user, get_anonymous_user, get_session, require_rate_limit
+from api.dependencies import _client_ip, get_session, require_rate_limit
 from core.config import settings
 from core.logging_config import get_logger
 from core.state_machine import TaskStatus, now_utc, validate_task_transition
 from models.event import TaskEvent
 from models.subtask import Subtask
 from models.task import Task
-from models.user import User, Workspace
 from schemas.intake import IntakeRequest, IntakeResponse
 from schemas.task import (
     SubtaskSummary,
@@ -39,9 +38,9 @@ router = APIRouter(prefix="/tasks", tags=["tasks"])
 @router.post("/", response_model=IntakeResponse, status_code=status.HTTP_202_ACCEPTED,
              dependencies=[Depends(require_rate_limit)])
 async def create_task(
+    http_request: Request,
     background_tasks: BackgroundTasks,
     title: str = Form(..., max_length=500),
-    workspace_id: Optional[uuid.UUID] = Form(None),
     description: Optional[str] = Form(None, max_length=10_000),
     preferred_output_formats: Optional[str] = Form(None),
     max_cost_usd: Optional[float] = Form(None),
@@ -50,7 +49,6 @@ async def create_task(
     context: Optional[str] = Form(None),
     correlation_id: Optional[str] = Form(None),
     files: Optional[List[UploadFile]] = File(None),
-    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> IntakeResponse:
     """
@@ -73,17 +71,9 @@ async def create_task(
         except (json.JSONDecodeError, ValueError):
             ctx = {"raw": context}
 
-    if workspace_id is None:
-        anonymous_user = await get_anonymous_user(db)
-        workspace_result = await db.execute(
-            select(Workspace.id).where(Workspace.owner_id == anonymous_user.id)
-        )
-        workspace_id = workspace_result.scalar_one()
-
     intake_req = IntakeRequest(
         title=title,
         description=description,
-        workspace_id=workspace_id,
         preferred_output_formats=formats,
         max_cost_usd=max_cost_usd,
         max_latency_seconds=max_latency_seconds,
@@ -95,8 +85,8 @@ async def create_task(
     intake_svc = IntakeService(db)
     response = await intake_svc.create_task(
         request=intake_req,
-        user_id=current_user.id,
         uploaded_files=files or [],
+        rate_limit_key=f"ip:{_client_ip(http_request)}",
     )
     await db.commit()
 
@@ -113,13 +103,11 @@ async def list_tasks(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
     status_filter: Optional[str] = Query(None, alias="status"),
-    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> List[TaskSummary]:
-    """List tasks belonging to the current user."""
+    """List all tasks."""
     stmt = (
         select(Task)
-        .where(Task.user_id == current_user.id)
         .order_by(desc(Task.created_at))
         .offset((page - 1) * page_size)
         .limit(page_size)
@@ -137,11 +125,10 @@ async def list_tasks(
 @router.get("/{task_id}", response_model=TaskDetail)
 async def get_task(
     task_id: uuid.UUID,
-    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> TaskDetail:
     """Get full task detail."""
-    task = await _get_owned_task(task_id, current_user, db)
+    task = await _get_task_or_404(task_id, db)
     return TaskDetail.model_validate(task)
 
 
@@ -150,11 +137,10 @@ async def get_task(
 @router.get("/{task_id}/progress", response_model=TaskProgressResponse)
 async def get_task_progress(
     task_id: uuid.UUID,
-    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> TaskProgressResponse:
     """Get real-time progress snapshot including all subtask statuses."""
-    task = await _get_owned_task(task_id, current_user, db)
+    task = await _get_task_or_404(task_id, db)
 
     subtasks_result = await db.execute(
         select(Subtask)
@@ -195,7 +181,6 @@ async def task_action(
     task_id: uuid.UUID,
     body: TaskStatusUpdate,
     background_tasks: BackgroundTasks,
-    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> TaskDetail:
     """
@@ -204,7 +189,7 @@ async def task_action(
     - approve: transitions AWAITING_APPROVAL → QUEUED and resumes execution
     - cancel: stops all subtasks and marks the task CANCELLED
     """
-    task = await _get_owned_task(task_id, current_user, db)
+    task = await _get_task_or_404(task_id, db)
 
     if body.action == "approve":
         if task.status != TaskStatus.AWAITING_APPROVAL.value:
@@ -215,14 +200,13 @@ async def task_action(
         validate_task_transition(TaskStatus(task.status), TaskStatus.QUEUED)
         task.status = TaskStatus.QUEUED.value
         task.approved_at = now_utc()
-        task.approved_by_id = current_user.id
         db.add(
             TaskEvent(
                 id=uuid.uuid4(),
                 task_id=task.id,
                 event_type="APPROVAL_GRANTED",
                 actor_type="user",
-                actor_id=str(current_user.id),
+                actor_id="user",
                 from_status=TaskStatus.AWAITING_APPROVAL.value,
                 to_status=TaskStatus.QUEUED.value,
                 reason=body.reason or "User approved",
@@ -252,11 +236,10 @@ async def task_action(
 async def get_task_events(
     task_id: uuid.UUID,
     limit: int = Query(default=100, ge=1, le=500),
-    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> list:
     """Get the ordered audit event log for a task."""
-    await _get_owned_task(task_id, current_user, db)
+    await _get_task_or_404(task_id, db)
     result = await db.execute(
         select(TaskEvent)
         .where(TaskEvent.task_id == task_id)
@@ -282,18 +265,15 @@ async def get_task_events(
 
 # ── Helpers ────────────────────────────────────────────────────────────────────
 
-async def _get_owned_task(
+async def _get_task_or_404(
     task_id: uuid.UUID,
-    current_user: User,
     db: AsyncSession,
 ) -> Task:
-    """Load a task, raising 404/403 on failure."""
+    """Load a task, raising 404 if it does not exist."""
     result = await db.execute(select(Task).where(Task.id == task_id))
     task: Optional[Task] = result.scalar_one_or_none()
     if task is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Task not found.")
-    if task.user_id != current_user.id and not current_user.is_superuser:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied.")
     return task
 
 

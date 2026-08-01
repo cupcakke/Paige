@@ -25,7 +25,6 @@ import models.memory  # noqa: F401
 import models.plan  # noqa: F401
 import models.subtask  # noqa: F401
 import models.task  # noqa: F401
-import models.user  # noqa: F401
 
 config = context.config
 

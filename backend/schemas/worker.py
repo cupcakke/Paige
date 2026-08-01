@@ -58,7 +58,6 @@ class WorkerInput(BaseModel):
 
     subtask_id: uuid.UUID
     task_id: uuid.UUID
-    workspace_id: uuid.UUID
     capability_class: str
     objective: str
     inputs: Dict[str, Any] = Field(default_factory=dict)

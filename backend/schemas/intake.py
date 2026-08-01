@@ -39,7 +39,6 @@ class IntakeRequest(BaseModel):
 
     title: str = Field(..., min_length=1, max_length=500)
     description: Optional[str] = Field(None, max_length=10_000)
-    workspace_id: uuid.UUID = Field(...)
     preferred_output_formats: Optional[List[str]] = Field(
         default=None,
         description="e.g. ['markdown', 'pdf', 'json', 'xlsx']",
@@ -71,7 +70,6 @@ class IntakeResponse(BaseModel):
     task_id: uuid.UUID
     short_id: str
     status: str
-    workspace_id: uuid.UUID
     correlation_id: str
     message: str = "Task accepted and queued for classification."
 

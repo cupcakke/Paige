@@ -45,7 +45,6 @@ class TaskDetail(BaseModel):
 
     id: uuid.UUID
     short_id: str
-    workspace_id: uuid.UUID
     title: str
     description: Optional[str]
     status: str
