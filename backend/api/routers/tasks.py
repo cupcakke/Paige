@@ -11,6 +11,7 @@ from typing import List, Optional
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from api.dependencies import _client_ip, get_session, require_rate_limit
 from core.config import settings
@@ -140,7 +141,7 @@ async def get_task_progress(
     db: AsyncSession = Depends(get_session),
 ) -> TaskProgressResponse:
     """Get real-time progress snapshot including all subtask statuses."""
-    task = await _get_task_or_404(task_id, db)
+    task = await _get_task_or_404(task_id, db, include_plan=True)
 
     subtasks_result = await db.execute(
         select(Subtask)
@@ -268,9 +269,16 @@ async def get_task_events(
 async def _get_task_or_404(
     task_id: uuid.UUID,
     db: AsyncSession,
+    *,
+    include_plan: bool = False,
 ) -> Task:
     """Load a task, raising 404 if it does not exist."""
-    result = await db.execute(select(Task).where(Task.id == task_id))
+    stmt = select(Task).where(Task.id == task_id)
+    if include_plan:
+        # Relationship access must not trigger an implicit IO operation on an
+        # AsyncSession; load the one-to-one plan as part of this query.
+        stmt = stmt.options(selectinload(Task.plan))
+    result = await db.execute(stmt)
     task: Optional[Task] = result.scalar_one_or_none()
     if task is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Task not found.")
@@ -320,18 +328,31 @@ async def _run_task_pipeline(task_id: str) -> None:
                 task.actual_cost_usd = (task.actual_cost_usd or 0) + (resp.usage.cost_usd or 0)
                 task.total_tokens_used = (task.total_tokens_used or 0) + resp.usage.total_tokens
 
-                validate_task_transition(TaskStatus(task.status), TaskStatus.COMPLETED)
-                task.status = TaskStatus.COMPLETED.value
-                task.completed_at = now_utc()
                 from models.event import TaskEvent
-                db.add(TaskEvent(
-                    id=uuid.uuid4(), task_id=task.id,
-                    event_type="TASK_STATUS_CHANGED", actor_type="system",
-                    actor_id="pipeline", from_status=TaskStatus.CLASSIFYING.value,
-                    to_status=TaskStatus.COMPLETED.value,
-                    reason="Direct response – no plan needed",
-                    occurred_at=now_utc(),
-                ))
+
+                # The state machine has no direct CLASSIFYING → COMPLETED edge;
+                # walk through every intermediate hop so each transition is
+                # valid and audited.
+                for next_status, reason in (
+                    (TaskStatus.QUEUED, "Direct response – no plan needed"),
+                    (TaskStatus.RUNNING, "Direct response execution started"),
+                    (TaskStatus.AGGREGATING, "Direct response generated"),
+                    (TaskStatus.REVIEWING, "Direct response ready for review"),
+                    (TaskStatus.COMPLETED, "Direct response delivered"),
+                ):
+                    prev = TaskStatus(task.status)
+                    validate_task_transition(prev, next_status)
+                    task.status = next_status.value
+                    if next_status == TaskStatus.COMPLETED:
+                        task.completed_at = now_utc()
+                    db.add(TaskEvent(
+                        id=uuid.uuid4(), task_id=task.id,
+                        event_type="TASK_STATUS_CHANGED", actor_type="system",
+                        actor_id="pipeline", from_status=prev.value,
+                        to_status=next_status.value, reason=reason,
+                        occurred_at=now_utc(),
+                    ))
+
                 await db.commit()
                 return
 

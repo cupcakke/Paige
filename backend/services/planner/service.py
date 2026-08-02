@@ -75,6 +75,56 @@ Return a JSON object with:
   ]
 }"""
 
+_SUBTASK_SCHEMA = {
+    "type": "object",
+    "required": [
+        "id", "label", "objective", "dependency_ids", "capability_class",
+        "inputs", "expected_outputs", "acceptance_criteria", "max_retries",
+        "max_time_budget_seconds", "max_cost_budget_usd", "risk_level",
+    ],
+    "properties": {
+        "id": {"type": "string"},
+        "label": {"type": "string"},
+        "objective": {"type": "string"},
+        "dependency_ids": {"type": "array", "items": {"type": "string"}},
+        "capability_class": {
+            "type": "string",
+            "enum": [
+                "research", "document_extraction", "browser_automation",
+                "data_analysis", "code_generation", "code_execution",
+                "multimodal_analysis", "verification", "synthesis",
+            ],
+        },
+        "inputs": {"type": "object"},
+        "expected_outputs": {"type": "object"},
+        "acceptance_criteria": {"type": "array", "items": {"type": "string"}},
+        "max_retries": {"type": "integer", "minimum": 1, "maximum": 5},
+        "max_time_budget_seconds": {"type": "integer", "minimum": 30, "maximum": 7200},
+        "max_cost_budget_usd": {"type": "number", "minimum": 0.05, "maximum": 50.0},
+        "risk_level": {"type": "string", "enum": ["low", "medium", "high", "critical"]},
+    },
+}
+
+_PLANNING_SCHEMA = {
+    "type": "object",
+    "required": ["candidates"],
+    "properties": {
+        "candidates": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["subtasks", "reasoning", "estimated_cost_usd", "estimated_latency_seconds"],
+                "properties": {
+                    "subtasks": {"type": "array", "items": _SUBTASK_SCHEMA},
+                    "reasoning": {"type": "string"},
+                    "estimated_cost_usd": {"type": "number", "minimum": 0.0},
+                    "estimated_latency_seconds": {"type": "integer", "minimum": 0},
+                },
+            },
+        },
+    },
+}
+
 
 def _score_plan(
     candidate: Dict[str, Any],
@@ -190,7 +240,7 @@ class PlannerService:
                 ChatMessage(role="system", content=_PLANNER_SYSTEM_PROMPT),
                 ChatMessage(role="user", content=user_prompt),
             ],
-            response_format={"type": "json_object"},
+            response_format={"type": "json_object", "schema": _PLANNING_SCHEMA},
             reasoning_effort="max",
             reasoning_history="preserved",
         )

@@ -1,10 +1,3 @@
-"""
-AgentOS – Celery application factory.
-
-All workers share this Celery instance.  Credentials are read exclusively from
-settings (environment variables); nothing is hard-coded here.
-"""
-
 from __future__ import annotations
 
 from celery import Celery
@@ -14,6 +7,30 @@ from core.config import settings
 from core.logging_config import configure_logging, get_logger
 
 logger = get_logger(__name__)
+
+
+def _resolve_worker_hostname(sender, **kwargs) -> str:
+    hostname = getattr(sender, "hostname", None)
+    if isinstance(hostname, str) and hostname:
+        return hostname
+    if isinstance(sender, str) and sender:
+        return sender
+    for key in ("hostname", "worker_hostname"):
+        value = kwargs.get(key)
+        if isinstance(value, str) and value:
+            return value
+    instance = kwargs.get("instance")
+    instance_hostname = getattr(instance, "hostname", None)
+    if isinstance(instance_hostname, str) and instance_hostname:
+        return instance_hostname
+    return "unknown"
+
+
+def _broker_transport_options() -> dict[str, int]:
+    task_time_limit = settings.CELERY_TASK_TIME_LIMIT
+    if isinstance(task_time_limit, int) and task_time_limit > 0:
+        return {"visibility_timeout": task_time_limit + 60}
+    return {}
 
 
 def create_celery_app() -> Celery:
@@ -46,10 +63,7 @@ def create_celery_app() -> Celery:
         task_time_limit=settings.CELERY_TASK_TIME_LIMIT,
         task_always_eager=settings.is_test,
         broker_connection_retry_on_startup=True,
-        broker_transport_options={
-            "visibility_timeout": settings.CELERY_TASK_TIME_LIMIT + 60,
-        },
-        # Per-queue concurrency configuration
+        broker_transport_options=_broker_transport_options(),
         task_routes={
             "services.orchestrator.tasks.run_subtask_research": {
                 "queue": "research"
@@ -86,9 +100,9 @@ celery_app: Celery | None = (
 @worker_ready.connect
 def on_worker_ready(sender, **kwargs):
     configure_logging(log_level=settings.APP_LOG_LEVEL, json_logs=settings.is_production)
-    logger.info("Celery worker ready", hostname=sender.hostname)
+    logger.info("Celery worker ready", hostname=_resolve_worker_hostname(sender, **kwargs))
 
 
 @worker_shutting_down.connect
 def on_worker_shutting_down(sender, **kwargs):
-    logger.info("Celery worker shutting down", hostname=sender.hostname)
+    logger.info("Celery worker shutting down", hostname=_resolve_worker_hostname(sender, **kwargs))

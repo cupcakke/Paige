@@ -1,0 +1,1 @@
+- [Async SQLAlchemy relationships](async-sqlalchemy-relationships.md) — avoid implicit lazy IO; eagerly load relationships used from async code.

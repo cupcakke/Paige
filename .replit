@@ -16,24 +16,15 @@ run = ["python3", "main.py"]
 deploymentTarget = "cloudrun"
 
 [workflows]
-runButton = "Project"
+runButton = "AgentOS"
 
 [[workflows.workflow]]
-name = "Project"
-mode = "parallel"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "Start application"
-
-[[workflows.workflow]]
-name = "Start application"
+name = "AgentOS"
 author = "agent"
 
 [[workflows.workflow.tasks]]
 task = "shell.exec"
-args = "cd backend && uvicorn api.main:app --host 0.0.0.0 --port 5000"
+args = "bash scripts/run_project.sh"
 waitForPort = 5000
 
 [workflows.workflow.metadata]
@@ -43,6 +34,9 @@ outputType = "webview"
 
 [userenv.shared]
 DATABASE_URL_SYNC = "postgresql://postgres:password@helium/heliumdb?sslmode=disable"
+CELERY_BROKER_URL = "redis://127.0.0.1:6379/1"
+CELERY_RESULT_BACKEND = "redis://127.0.0.1:6379/2"
+REDIS_URL = "redis://127.0.0.1:6379/0"
 
 [[ports]]
 localPort = 5000

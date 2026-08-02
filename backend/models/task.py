@@ -233,7 +233,11 @@ class Task(Base):
         uselist=False,
         cascade="all, delete-orphan",
         single_parent=True,
-        lazy="select",
+        # AsyncSession cannot perform an implicit lazy-load when a
+        # relationship is accessed outside SQLAlchemy's greenlet context.
+        # Select-in loading keeps Task.plan available without triggering
+        # MissingGreenlet in API handlers and background services.
+        lazy="selectin",
     )
 
     def __repr__(self) -> str:

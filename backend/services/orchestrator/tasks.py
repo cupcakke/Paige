@@ -17,6 +17,7 @@ from typing import Any, Dict
 from celery import Task
 from celery.utils.log import get_task_logger
 
+from core.config import settings
 from services.orchestrator.celery_app import celery_app
 
 logger = get_task_logger(__name__)
@@ -243,6 +244,32 @@ async def _execute_subtask_async(subtask_id: str, task_id: str) -> Dict[str, Any
             },
         )
 
+        # Advance the DAG: dispatch newly-unblocked subtasks, and transition
+        # the task to AGGREGATING once all subtasks are terminal.
+        from services.orchestrator.service import OrchestratorService
+
+        orchestrator = OrchestratorService(db)
+        await orchestrator.advance_task(task)
+        await db.commit()
+
+        # If aggregation is now due, run it inline so the task actually
+        # reaches a terminal REVIEWING/COMPLETED state instead of stalling.
+        if task.status == TaskStatus.AGGREGATING.value:
+            from services.aggregator.service import AggregatorService
+
+            try:
+                await AggregatorService(db).aggregate(task)
+                await db.commit()
+            except Exception as exc:
+                logger.error(
+                    "Aggregation failed", task_id=task_id, error=str(exc), exc_info=True
+                )
+                task.status = TaskStatus.FAILED.value
+                task.error_code = "AGGREGATION_ERROR"
+                task.error_message = str(exc)
+                task.failed_at = now_utc()
+                await db.commit()
+
         return {
             "status": subtask.status,
             "validation_passed": validation_report.overall_passed,
@@ -288,7 +315,7 @@ def run_subtask_research(self: Task, subtask_id: str, task_id: str) -> dict:
     max_retries=2,
     default_retry_delay=30,
     acks_late=True,
-    time_limit=settings_time_limit(),
+    time_limit=settings.CELERY_TASK_TIME_LIMIT,
 )
 def run_subtask_code_exec(self: Task, subtask_id: str, task_id: str) -> dict:
     """Code execution subtask (code_exec queue)."""
@@ -356,8 +383,3 @@ def run_subtask_synthesis(self: Task, subtask_id: str, task_id: str) -> dict:
         return _run_async(_execute_subtask_async(subtask_id, task_id))
     except Exception as exc:
         raise self.retry(exc=exc, countdown=2 ** self.request.retries * 30)
-
-
-def settings_time_limit():
-    from core.config import settings
-    return settings.CELERY_TASK_TIME_LIMIT

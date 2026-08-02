@@ -189,7 +189,7 @@ class ClassifierService:
                 ChatMessage(role="system", content=_SYSTEM_PROMPT),
                 ChatMessage(role="user", content=user_content),
             ],
-            response_format={"type": "json_object"},
+            response_format={"type": "json_object", "schema": _CLASSIFICATION_SCHEMA},
             reasoning_effort="max",
             reasoning_history="preserved",
         )
