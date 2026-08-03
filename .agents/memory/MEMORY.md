@@ -1,1 +1,2 @@
 - [Async SQLAlchemy relationships](async-sqlalchemy-relationships.md) — avoid implicit lazy IO; eagerly load relationships used from async code.
+- [Deployment Python runtime](deployment-python-runtime.md) — use the same Python ABI as installed native packages in production.

@@ -12,8 +12,8 @@ language = "python3"
 requiredFiles = [".replit", "replit.nix"]
 
 [deployment]
-run = ["python3", "main.py"]
-deploymentTarget = "cloudrun"
+run = ["python3.11", "main.py"]
+deploymentTarget = "autoscale"
 
 [workflows]
 runButton = "AgentOS"
@@ -41,3 +41,7 @@ REDIS_URL = "redis://127.0.0.1:6379/0"
 [[ports]]
 localPort = 5000
 externalPort = 80
+
+[[ports]]
+localPort = 5001
+externalPort = 3000
