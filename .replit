@@ -12,7 +12,7 @@ language = "python3"
 requiredFiles = [".replit", "replit.nix"]
 
 [deployment]
-run = ["python3.11", "main.py"]
+run = ["bash", "scripts/run_project.sh"]
 deploymentTarget = "autoscale"
 
 [workflows]
