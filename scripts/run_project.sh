@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 
 # Single-process supervisor for the AgentOS development workflow.
-# It keeps the API, Redis, and Celery worker together so the project needs
+# It keeps Redis and the V API server together so the project needs
 # only one workflow and can keep running unattended for long periods.
+# Subtask execution runs inside the server process (no external workers).
 
 set -Eeuo pipefail
 
 REDIS_PID=""
-WORKER_PID=""
 API_PID=""
 SHUTTING_DOWN=0
 
@@ -27,7 +27,6 @@ cleanup() {
   SHUTTING_DOWN=1
   log "Shutting down project services"
   stop_pid "$API_PID"
-  stop_pid "$WORKER_PID"
   stop_pid "$REDIS_PID"
 }
 
@@ -56,29 +55,18 @@ start_redis() {
   return 1
 }
 
-start_worker() {
-  log "Starting Celery worker"
-  (
-    cd backend
-    exec celery -A services.orchestrator.celery_app worker \
-      --loglevel=info \
-      -Q default,research,browser,code_exec,multimodal,verification,synthesis \
-      --concurrency=8
-  ) &
-  WORKER_PID=$!
-}
-
 start_api() {
+  log "Building V server"
+  (cd "$(dirname "$0")/.." && v -o /tmp/agentos_server .)
   log "Starting API"
   (
-    cd backend
-    exec uvicorn api.main:app --host 0.0.0.0 --port 5000
+    cd "$(dirname "$0")/.."
+    exec /tmp/agentos_server
   ) &
   API_PID=$!
 }
 
 start_redis
-start_worker
 start_api
 
 while [[ "$SHUTTING_DOWN" -eq 0 ]]; do
@@ -87,11 +75,6 @@ while [[ "$SHUTTING_DOWN" -eq 0 ]]; do
   if [[ -n "$REDIS_PID" ]] && ! kill -0 "$REDIS_PID" 2>/dev/null; then
     log "Redis stopped; restarting it"
     start_redis
-  fi
-
-  if [[ -n "$WORKER_PID" ]] && ! kill -0 "$WORKER_PID" 2>/dev/null; then
-    log "Celery worker stopped; restarting it"
-    start_worker
   fi
 
   if [[ -n "$API_PID" ]] && ! kill -0 "$API_PID" 2>/dev/null; then
