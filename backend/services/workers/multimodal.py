@@ -182,6 +182,7 @@ class MultimodalAnalysisWorker(BaseWorker):
             elapsed_ms=elapsed_ms,
             success=True,
             tokens_used=response.usage.total_tokens,
+            reasoning_trace=response.reasoning_trace,
         )
 
         try:

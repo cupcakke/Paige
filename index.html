@@ -781,6 +781,21 @@
     .agent-chain-error {
       color: #ff8f97;
     }
+    .agent-reasoning {
+      grid-column: 2 / 4;
+      margin: 1px 0 3px;
+      padding: 8px 10px;
+      color: var(--fg2);
+      background: var(--liquid3);
+      border: 1px solid var(--sep);
+      border-radius: 9px;
+      font-size: 11px;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      user-select: text;
+      -webkit-user-select: text;
+    }
     .agent-artifacts {
       display: flex;
       flex-direction: column;
@@ -2245,7 +2260,7 @@
           CANCELLED: "Feladat megszakítva",
           BLOCKED: "Feladat blokkolva"
         };
-        return labels[status] || status || "Állapot ismeretlen";
+        return labels[status] || status || "";
       }
       function subtaskStatusLabel(status) {
         var labels = {
@@ -2260,7 +2275,7 @@
           BLOCKED: "blokkolva",
           SKIPPED: "kihagyva"
         };
-        return labels[status] || status || "ismeretlen";
+        return labels[status] || status || "";
       }
       function isFinalTaskStatus(status) {
         return ["COMPLETED", "FAILED", "CANCELLED"].indexOf(status) >= 0;
@@ -2864,16 +2879,44 @@
         var complete = Number(progress.completed_subtasks || 0);
         var failed = Number(progress.failed_subtasks || 0);
         var working = Number(progress.running_subtasks || 0);
+        var reasoningEvents = Array.isArray(progress.reasoning_events) ? progress.reasoning_events : [];
         if (bar) {
           bar.classList.toggle("done", isFinalTaskStatus(activeTask.status));
           bar.querySelector(".srch-q").textContent = taskStatusLabel(activeTask.status);
-          var summary = total ? (complete + "/" + total + " lépés") : "előkészítés";
-          if (failed) summary += " · " + failed + " hiba";
-          if (working) summary += " · " + working + " aktív";
-          bar.querySelector(".srch-count").textContent = summary;
+          var summaryParts = [];
+          if (total) summaryParts.push(complete + "/" + total + " lépés");
+          if (failed) summaryParts.push(failed + " hiba");
+          if (working) summaryParts.push(working + " aktív");
+          bar.querySelector(".srch-count").textContent = summaryParts.join(" · ");
         }
         if (!chain) return;
         chain.innerHTML = "";
+        var traces = reasoningEvents.map(function (event) {
+          return typeof event.reasoning_trace === "string" ? event.reasoning_trace.trim() : "";
+        }).filter(Boolean);
+        if (traces.length) {
+          var reasoningRow = document.createElement("div");
+          reasoningRow.className = "agent-chain-row model-reasoning";
+          var reasoningDot = document.createElement("span");
+          reasoningDot.className = "agent-chain-dot";
+          var reasoningLabel = document.createElement("span");
+          reasoningLabel.className = "agent-chain-label";
+          reasoningLabel.textContent = "Modell munkafolyamata";
+          var reasoningState = document.createElement("span");
+          reasoningState.className = "agent-chain-state";
+          var lastReasoningEvent = reasoningEvents[reasoningEvents.length - 1];
+          reasoningState.textContent = lastReasoningEvent && lastReasoningEvent.occurred_at
+            ? new Date(lastReasoningEvent.occurred_at).toLocaleTimeString()
+            : "";
+          var reasoning = document.createElement("p");
+          reasoning.className = "agent-reasoning";
+          reasoning.textContent = traces.join("\n\n");
+          reasoningRow.appendChild(reasoningDot);
+          reasoningRow.appendChild(reasoningLabel);
+          reasoningRow.appendChild(reasoningState);
+          reasoningRow.appendChild(reasoning);
+          chain.appendChild(reasoningRow);
+        }
         subtasks.forEach(function (subtask) {
           var row = document.createElement("div");
           row.className = "agent-chain-row " + String(subtask.status || "").toLowerCase();
@@ -2881,7 +2924,7 @@
           dot.className = "agent-chain-dot";
           var label = document.createElement("span");
           label.className = "agent-chain-label";
-          label.textContent = subtask.label || subtask.capability_class || "Végrehajtási lépés";
+          label.textContent = subtask.label || subtask.capability_class || "";
           var state = document.createElement("span");
           state.className = "agent-chain-state";
           state.textContent = subtaskStatusLabel(subtask.status);
@@ -3443,6 +3486,9 @@
         activeTask = null;
         activeProgress = null;
         activeArtifacts = [];
+        if (workflowStatusGroup && workflowStatusGroup.parentNode) {
+          workflowStatusGroup.parentNode.removeChild(workflowStatusGroup);
+        }
         workflowStatusGroup = createWorkflowGroup();
         if (!options.keepMessages) {
           ml.innerHTML = "";
@@ -3527,8 +3573,6 @@
           activeTaskId = accepted.task_id;
           sid = accepted.task_id;
           updHist();
-          workflowStatusGroup = createWorkflowGroup();
-          ml.appendChild(workflowStatusGroup);
           await openTask(accepted.task_id, { keepMessages: true });
         } catch (err) {
           var failure = mkAI("");

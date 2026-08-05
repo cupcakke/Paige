@@ -58,6 +58,25 @@ def _is_retryable(exc: Exception) -> bool:
     return False
 
 
+def _extract_reasoning_trace(body: Dict[str, Any], choice: Dict[str, Any], message: Dict[str, Any]) -> Optional[str]:
+    """Return only reasoning text explicitly supplied by the provider."""
+    candidates = (
+        message.get("reasoning_content"),
+        message.get("reasoning"),
+        choice.get("reasoning_content"),
+        choice.get("reasoning"),
+        body.get("reasoning_content"),
+        body.get("reasoning"),
+    )
+    for value in candidates:
+        if value is None:
+            continue
+        if isinstance(value, str):
+            return value
+        return json.dumps(value, ensure_ascii=False)
+    return None
+
+
 class FireworksProvider(BaseProvider):
     """Adapter for the Fireworks AI inference API."""
 
@@ -203,6 +222,7 @@ class FireworksProvider(BaseProvider):
         choice = body["choices"][0]
         message = choice["message"]
         content: str = message.get("content") or ""
+        reasoning_trace = _extract_reasoning_trace(body, choice, message)
         finish_reason: str = choice.get("finish_reason", "stop")
 
         raw_usage = body.get("usage", {})
@@ -240,6 +260,7 @@ class FireworksProvider(BaseProvider):
 
         return ChatCompletionResponse(
             content=content,
+            reasoning_trace=reasoning_trace,
             finish_reason=finish_reason,
             usage=usage,
             provider_choice=ProviderChoice(

@@ -117,6 +117,7 @@ class BaseWorker(abc.ABC):
         success: bool = True,
         error: Optional[str] = None,
         tokens_used: Optional[int] = None,
+        reasoning_trace: Optional[str] = None,
     ) -> None:
         """Append a ToolCallRecord to the running audit log."""
         import datetime
@@ -131,6 +132,7 @@ class BaseWorker(abc.ABC):
                 success=success,
                 error=error,
                 tokens_used=tokens_used,
+                reasoning_trace=reasoning_trace,
             )
         )
 
@@ -175,6 +177,7 @@ class BaseWorker(abc.ABC):
                 elapsed_ms=elapsed_ms,
                 success=True,
                 tokens_used=response.usage.total_tokens,
+                reasoning_trace=response.reasoning_trace,
             )
             return response.content, response.usage.total_tokens
         except Exception as exc:

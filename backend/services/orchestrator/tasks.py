@@ -157,6 +157,23 @@ async def _execute_subtask_async(subtask_id: str, task_id: str) -> Dict[str, Any
         worker = _get_worker_instance(subtask.capability_class)
         result = await worker.execute(worker_input)
 
+        from services.reasoning_trace import persist_reasoning_trace
+
+        for tool_call in result.tool_call_records:
+            await persist_reasoning_trace(
+                db,
+                task_id=task.id,
+                subtask_id=subtask.id,
+                reasoning_trace=tool_call.reasoning_trace,
+                actor_id=tool_call.tool_name,
+                correlation_id=subtask.correlation_id,
+                metadata={
+                    "tool_name": tool_call.tool_name,
+                    "tokens_used": tool_call.tokens_used,
+                    "elapsed_ms": tool_call.elapsed_ms,
+                },
+            )
+
         # Record resource usage in budget tracker
         if result.resource_usage and result.resource_usage.cost_usd:
             await record_usage(

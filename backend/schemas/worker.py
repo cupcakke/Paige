@@ -24,6 +24,7 @@ class ToolCallRecord(BaseModel):
     success: bool = True
     error: Optional[str] = None
     tokens_used: Optional[int] = None
+    reasoning_trace: Optional[str] = None
 
 
 class EvidenceReference(BaseModel):

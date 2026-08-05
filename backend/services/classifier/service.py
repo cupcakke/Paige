@@ -195,6 +195,20 @@ class ClassifierService:
         )
 
         response = await routed_chat_completion(request)
+        from services.reasoning_trace import persist_reasoning_trace
+
+        await persist_reasoning_trace(
+            self._db,
+            task_id=task.id,
+            reasoning_trace=response.reasoning_trace,
+            actor_id="classifier",
+            correlation_id=task.correlation_id,
+            metadata={
+                "provider": response.provider_choice.provider,
+                "model": response.provider_choice.model,
+                "tokens_used": response.usage.total_tokens,
+            },
+        )
 
         # ── Parse and validate result ─────────────────────────────────────────
         try:

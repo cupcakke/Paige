@@ -63,6 +63,7 @@ class ChatCompletionResponse(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     content: str
+    reasoning_trace: Optional[str] = None
     finish_reason: str
     usage: TokenUsage
     provider_choice: ProviderChoice

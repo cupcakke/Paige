@@ -100,6 +100,19 @@ class SubtaskSummary(BaseModel):
     completed_at: Optional[datetime]
 
 
+class ReasoningTraceEvent(BaseModel):
+    """A provider reasoning trace explicitly returned with a model response."""
+
+    id: uuid.UUID
+    event_type: str
+    actor_type: str
+    actor_id: Optional[str]
+    subtask_id: Optional[uuid.UUID]
+    occurred_at: datetime
+    reasoning_trace: str
+    metadata: Optional[Dict[str, Any]]
+
+
 class TaskProgressResponse(BaseModel):
     """Real-time progress snapshot for a task."""
 
@@ -113,5 +126,6 @@ class TaskProgressResponse(BaseModel):
     running_subtasks: int
     pending_subtasks: int
     subtasks: List[SubtaskSummary]
+    reasoning_events: List[ReasoningTraceEvent] = Field(default_factory=list)
     estimated_cost_usd: Optional[float]
     actual_cost_usd: Optional[float]

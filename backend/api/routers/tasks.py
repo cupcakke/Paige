@@ -22,6 +22,7 @@ from models.subtask import Subtask
 from models.task import Task
 from schemas.intake import IntakeRequest, IntakeResponse
 from schemas.task import (
+    ReasoningTraceEvent,
     SubtaskSummary,
     TaskDetail,
     TaskProgressResponse,
@@ -161,6 +162,29 @@ async def get_task_progress(
     plan = task.plan
     total = plan.total_subtasks if plan else len(subtasks)
 
+    reasoning_result = await db.execute(
+        select(TaskEvent)
+        .where(
+            TaskEvent.task_id == task.id,
+            TaskEvent.event_type == "MODEL_REASONING",
+        )
+        .order_by(TaskEvent.occurred_at)
+    )
+    reasoning_events = [
+        ReasoningTraceEvent(
+            id=event.id,
+            event_type=event.event_type,
+            actor_type=event.actor_type,
+            actor_id=event.actor_id,
+            subtask_id=event.subtask_id,
+            occurred_at=event.occurred_at,
+            reasoning_trace=(event.event_metadata or {}).get("reasoning_trace", ""),
+            metadata=event.event_metadata,
+        )
+        for event in reasoning_result.scalars().all()
+        if (event.event_metadata or {}).get("reasoning_trace")
+    ]
+
     return TaskProgressResponse(
         task_id=task.id,
         status=task.status,
@@ -170,6 +194,7 @@ async def get_task_progress(
         running_subtasks=running,
         pending_subtasks=pending,
         subtasks=[SubtaskSummary.model_validate(s) for s in subtasks],
+        reasoning_events=reasoning_events,
         estimated_cost_usd=task.estimated_cost_usd,
         actual_cost_usd=task.actual_cost_usd,
     )
@@ -329,16 +354,30 @@ async def _run_task_pipeline(task_id: str) -> None:
                 task.total_tokens_used = (task.total_tokens_used or 0) + resp.usage.total_tokens
 
                 from models.event import TaskEvent
+                from services.reasoning_trace import persist_reasoning_trace
+
+                await persist_reasoning_trace(
+                    db,
+                    task_id=task.id,
+                    reasoning_trace=resp.reasoning_trace,
+                    actor_id="answer_generation",
+                    correlation_id=task.correlation_id,
+                    metadata={
+                        "provider": resp.provider_choice.provider,
+                        "model": resp.provider_choice.model,
+                        "tokens_used": resp.usage.total_tokens,
+                    },
+                )
 
                 # The state machine has no direct CLASSIFYING → COMPLETED edge;
                 # walk through every intermediate hop so each transition is
                 # valid and audited.
                 for next_status, reason in (
-                    (TaskStatus.QUEUED, "Direct response – no plan needed"),
-                    (TaskStatus.RUNNING, "Direct response execution started"),
-                    (TaskStatus.AGGREGATING, "Direct response generated"),
-                    (TaskStatus.REVIEWING, "Direct response ready for review"),
-                    (TaskStatus.COMPLETED, "Direct response delivered"),
+                    (TaskStatus.QUEUED, "A kérés egyetlen modellválasszal teljesíthető"),
+                    (TaskStatus.RUNNING, "A válasz előállítása elindult"),
+                    (TaskStatus.AGGREGATING, "A válasz elkészült"),
+                    (TaskStatus.REVIEWING, "A válasz ellenőrzésre kész"),
+                    (TaskStatus.COMPLETED, "A válasz átadva"),
                 ):
                     prev = TaskStatus(task.status)
                     validate_task_transition(prev, next_status)
