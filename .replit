@@ -1,12 +1,12 @@
-entrypoint = "backend/api/main.py"
-modules = ["python-3.11", "nodejs-24"]
+entrypoint = "main.v"
+modules = ["nodejs-24"]
 
 [nix]
 channel = "stable-25_05"
-packages = ["borgbackup", "cairo", "cargo", "ffmpeg-full", "file", "freetype", "ghostscript", "gitFull", "glibcLocales", "gobject-introspection", "gtk3", "lcms2", "libiconv", "libimagequant", "libjpeg", "libtiff", "libwebp", "libxcrypt", "openjpeg", "openssl", "pkg-config", "playwright-driver", "postgresql", "qhull", "rustc", "tcl", "tesseract", "tk", "xcodebuild", "zlib"]
+packages = ["gcc", "gitFull", "glibcLocales", "openssl", "pkg-config", "postgresql", "redis", "zlib", "vlang"]
 
 [unitTest]
-language = "python3"
+language = "v"
 
 [gitHubImport]
 requiredFiles = [".replit", "replit.nix"]
