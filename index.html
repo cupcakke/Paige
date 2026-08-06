@@ -2,21 +2,35 @@
 <html lang="hu">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Chat">
   <meta name="application-name" content="Chat">
-  <meta name="theme-color" content="#050510" media="(prefers-color-scheme: dark)">
-  <meta name="theme-color" content="#f7f7fa" media="(prefers-color-scheme: light)">
-  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#050510">
+  <meta name="color-scheme" content="dark">
   <meta name="format-detection" content="telephone=no">
   <title>Chat</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="apple-touch-icon" sizes="152x152" href="/icons/apple-touch-icon-152.png">
+  <link rel="apple-touch-icon" sizes="120x120" href="/icons/apple-touch-icon-120.png">
+  <link rel="apple-touch-icon" sizes="76x76" href="/icons/apple-touch-icon-76.png">
+  <link rel="apple-touch-startup-image" media="screen and (device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/splash/launch-1290x2796.png">
+  <link rel="apple-touch-startup-image" media="screen and (device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/splash/launch-1179x2556.png">
+  <link rel="apple-touch-startup-image" media="screen and (device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/splash/launch-1170x2532.png">
+  <link rel="apple-touch-startup-image" media="screen and (device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/splash/launch-1284x2778.png">
+  <link rel="apple-touch-startup-image" media="screen and (device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/splash/launch-1125x2436.png">
+  <link rel="apple-touch-startup-image" media="screen and (device-width: 768px) and (device-height: 1024px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/splash/launch-1536x2048.png">
+  <link rel="apple-touch-startup-image" media="screen and (device-width: 834px) and (device-height: 1112px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/splash/launch-1668x2224.png">
+  <link rel="apple-touch-startup-image" media="screen and (device-width: 834px) and (device-height: 1194px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/splash/launch-1668x2388.png">
+  <link rel="apple-touch-startup-image" media="screen and (device-width: 810px) and (device-height: 1080px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/splash/launch-1620x2160.png">
+  <link rel="apple-touch-startup-image" media="screen and (device-width: 1024px) and (device-height: 1366px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/splash/launch-2048x2732.png">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='22' fill='%23050510'/%3E%3Cpath d='M32 14c-10 0-18 6.7-18 15 0 4.6 2.5 8.7 6.4 11.4-.5 2.5-1.9 4.8-3.9 6.4 3.3-.3 6.4-1.4 9-3.2 2 .6 4.2.9 6.5.9 10 0 18-6.7 18-15S42 14 32 14z' fill='%235f6af7'/%3E%3C/svg%3E">
   <style>
     :root {
-      color-scheme: dark light;
+      color-scheme: dark;
       --sat: env(safe-area-inset-top, 0px);
       --sab: env(safe-area-inset-bottom, 0px);
       --sal: env(safe-area-inset-left, 0px);
@@ -43,28 +57,6 @@
       --send-border: rgba(0, 9, 205, .22);
       --send-inset: rgba(255, 255, 255, .18);
       --send-shadow: rgba(80, 90, 255, .18);
-    }
-    @media (prefers-color-scheme: light) {
-      :root {
-        --fg: #000000;
-        --fg2: rgba(0, 0, 0, .6);
-        --fg3: rgba(0, 0, 0, .34);
-        --bg: #f7f7fa;
-        --sep: rgba(0, 9, 205, .07);
-        --hover: rgba(0, 0, 0, .04);
-        --liquid: rgba(255, 255, 255, .22);
-        --liquid2: rgba(255, 255, 255, .36);
-        --liquid3: rgba(0, 0, 0, .03);
-        --liquid-border: rgba(255, 255, 255, .38);
-        --liquid-border-strong: rgba(255, 255, 255, .58);
-        --liquid-inset: rgba(255, 255, 255, .74);
-        --liquid-edge: rgba(0, 80, 220, .12);
-        --liquid-shadow: rgba(0, 0, 30, .09);
-        --input-glow: rgba(0, 80, 255, .08);
-        --send-border: rgba(0, 80, 255, .22);
-        --send-inset: rgba(255, 255, 255, .42);
-        --send-shadow: rgba(80, 90, 255, .12);
-      }
     }
     * {
       box-sizing: border-box;
@@ -141,18 +133,6 @@
       inset: 0;
       background: linear-gradient(180deg, rgba(0, 0, 0, 0.6), rgba(0, 0, 0, 0.98));
     }
-    @media (prefers-color-scheme: light) {
-      #bg {
-        background: linear-gradient(180deg, #f7f7fa 0%, #eeeef8 48%, #f5f5fb 100%);
-      }
-      #bg:before {
-        background: linear-gradient(128deg, rgba(0, 9, 205, .08) 0%, rgba(80, 90, 255, .10) 42%, rgba(95, 106, 247, .04) 62%, transparent 80%);
-        opacity: .72;
-      }
-      #bg:after {
-        background: linear-gradient(180deg, rgba(255, 255, 255, .45), transparent 34%, rgba(80, 90, 255, .025) 100%);
-      }
-    }
     #app {
       position: relative;
       z-index: 1;
@@ -223,11 +203,6 @@
       -webkit-backdrop-filter: blur(48px) saturate(185%) contrast(1.05);
       transform-style: preserve-3d;
       -webkit-transform-style: preserve-3d;
-    }
-    @media (prefers-color-scheme: light) {
-      #sidebar {
-        background: rgba(250, 255, 252, .24);
-      }
     }
     #sidebar.open {
       transform: translateX(0);
@@ -661,11 +636,6 @@
       border-radius: 6px;
       border: .5px solid var(--liquid-border);
     }
-    @media (prefers-color-scheme: light) {
-      .md .ic {
-        background: rgba(80, 90, 255, .06);
-      }
-    }
     .img-in-msg {
       border-radius: 16px;
       overflow: hidden;
@@ -983,11 +953,6 @@
       color: rgba(246, 255, 249, .72);
       border: none;
       background: transparent;
-    }
-    @media (prefers-color-scheme: light) {
-      .ibtn {
-        color: rgba(16, 32, 24, .62);
-      }
     }
     .ibtn:active, .sbtn:not(:disabled):active {
       opacity: .72;
@@ -1312,12 +1277,6 @@
       backdrop-filter: blur(22px) saturate(170%);
       -webkit-backdrop-filter: blur(22px) saturate(170%);
     }
-    @media (prefers-color-scheme: light) {
-      .cb {
-        background: rgba(246, 250, 248, .72);
-        border-color: rgba(0, 80, 48, .08);
-      }
-    }
     .cb-hdr {
       display: flex;
       align-items: center;
@@ -1551,12 +1510,6 @@
       background: linear-gradient(135deg, rgba(0, 9, 205, .15), rgba(80, 90, 255, .12));
       border-color: rgba(100, 120, 255, .4);
       color: var(--green-soft);
-    }
-    @media (prefers-color-scheme: light) {
-      .mode-btn.active {
-        background: linear-gradient(135deg, rgba(80, 90, 255, .09), rgba(0, 9, 205, .07));
-        border-color: rgba(80, 90, 255, .35);
-      }
     }
     .mode-btn:active {
       transform: scale(.9);
@@ -4674,9 +4627,20 @@
       }
       function registerServiceWorker() {
         if (!("serviceWorker" in navigator)) return;
-        navigator.serviceWorker.register("/sw.js").then(function (reg) {
-          reg.update();
-        }).catch(function () {});
+        window.addEventListener("load", function () {
+          navigator.serviceWorker.register("/sw.js", { scope: "/" }).then(function (reg) {
+            reg.update();
+            reg.addEventListener("updatefound", function () {
+              var sw = reg.installing;
+              if (!sw) return;
+              sw.addEventListener("statechange", function () {
+                if (sw.state === "installed" && navigator.serviceWorker.controller) {
+                  toast("Frissítés elérhető – az alkalmazás újraindításkor frissül", "ok", 4000);
+                }
+              });
+            });
+          }).catch(function () {});
+        });
       }
       function setupCameraCapture() {
         var cameraBtn = $("btn-camera");

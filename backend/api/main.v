@@ -40,6 +40,9 @@ pub fn create_app() &vsupport.App {
 
 	app.get('/metrics', metrics_handler)
 	app.get('/sw.js', service_worker_handler)
+	app.get('/manifest.webmanifest', webmanifest_handler)
+	app.get('/icons/{file}', static_web_handler('icons'))
+	app.get('/splash/{file}', static_web_handler('splash'))
 	app.get('/', frontend_handler)
 
 	return app
@@ -80,10 +83,48 @@ fn metrics_text() string {
 	return '# HELP agentos_http_requests_total Total HTTP requests\n# TYPE agentos_http_requests_total counter\nagentos_http_requests_total 0\n# HELP agentos_http_request_duration_seconds HTTP request latency\n# TYPE agentos_http_request_duration_seconds histogram\nagentos_http_request_duration_seconds_bucket{le="+Inf"} 0\nagentos_http_request_duration_seconds_count 0\n'
 }
 
+fn web_root() string {
+	return os.join_path(vsupport.get_repo_root(), 'web')
+}
+
 fn service_worker_handler(req vsupport.HttpRequest, ctx &vsupport.Ctx) !vsupport.HttpResponse {
+	sw_path := os.join_path(web_root(), 'sw.js')
 	mut headers := map[string]string{}
-	headers['Cache-Control'] = 'no-store'
-	return vsupport.text_response("self.addEventListener('install', event => self.skipWaiting());self.addEventListener('activate', event => self.registration.unregister());", 200, 'application/javascript')
+	headers['Cache-Control'] = 'no-cache'
+	headers['Service-Worker-Allowed'] = '/'
+	return vsupport.file_response(sw_path, 'application/javascript; charset=utf-8', headers)
+}
+
+fn webmanifest_handler(req vsupport.HttpRequest, ctx &vsupport.Ctx) !vsupport.HttpResponse {
+	manifest_path := os.join_path(web_root(), 'manifest.webmanifest')
+	mut headers := map[string]string{}
+	headers['Cache-Control'] = 'no-cache'
+	return vsupport.file_response(manifest_path, 'application/manifest+json; charset=utf-8', headers)
+}
+
+fn static_web_handler(subdir string) vsupport.Handler {
+	return fn [subdir] (req vsupport.HttpRequest, ctx &vsupport.Ctx) !vsupport.HttpResponse {
+		file_name := req.path_param('file')
+		if file_name == '' || file_name.contains('..') || file_name.contains('/') || file_name.contains('\\') {
+			return vsupport.http_error(400, 'Bad Request')
+		}
+		asset_path := os.join_path(web_root(), subdir, file_name)
+		if !os.exists(asset_path) {
+			return vsupport.http_error(404, 'Not Found')
+		}
+		mut headers := map[string]string{}
+		headers['Cache-Control'] = 'public, max-age=31536000, immutable'
+		media_type := if file_name.ends_with('.png') {
+			'image/png'
+		} else if file_name.ends_with('.jpg') || file_name.ends_with('.jpeg') {
+			'image/jpeg'
+		} else if file_name.ends_with('.svg') {
+			'image/svg+xml'
+		} else {
+			'application/octet-stream'
+		}
+		return vsupport.file_response(asset_path, media_type, headers)
+	}
 }
 
 fn frontend_handler(req vsupport.HttpRequest, ctx &vsupport.Ctx) !vsupport.HttpResponse {
